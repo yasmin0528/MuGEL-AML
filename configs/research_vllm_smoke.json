@@ -1,0 +1,25 @@
+{
+  "data_dir": "data/processed/amlsim_hi_small",
+  "run_dir": "outputs/research_vllm_smoke",
+  "seed": 42,
+  "device": "cpu",
+  "threads": 1,
+  "epochs": 1,
+  "gate_epochs": 2,
+  "batch_size": 16,
+  "limit": 2048,
+  "timeout": 3600,
+  "data": {"budget": 32, "depth": 2, "candidates": 8, "max_accounts": 32},
+  "model": {"hidden": 16, "ablation": "full", "eta": 1.0},
+  "semantic": {
+    "enabled": true,
+    "backend": "vllm",
+    "base_url": "http://127.0.0.1:8000/v1",
+    "model": "mugel-aml",
+    "budget": 24,
+    "per_split_budget": 8,
+    "boundary_fraction": 0.2,
+    "max_tokens": 4096,
+    "timeout": 120
+  }
+}

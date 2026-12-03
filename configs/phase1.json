@@ -1,0 +1,12 @@
+{
+  "processed_root": "D:/科研/MuGEL-AML-mvp",
+  "raw_root": "data",
+  "output_dir": "outputs/phase1",
+  "sampler": {"depth": 3, "max_accounts": 16, "max_history": 64},
+  "datasets": {
+    "amlsim_hi_small": {"flow_window": 86400, "temporal_window": 86400, "frequency_window": 86400},
+    "amlsim_li_small": {"flow_window": 86400, "temporal_window": 86400, "frequency_window": 86400},
+    "XploreML": {"flow_window": 7, "temporal_window": 7, "frequency_window": 7},
+    "PaySim": {"flow_window": 24, "temporal_window": 24, "frequency_window": 24}
+  }
+}

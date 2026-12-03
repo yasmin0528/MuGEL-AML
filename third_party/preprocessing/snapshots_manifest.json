@@ -1,0 +1,115 @@
+[
+  {
+    "name": "paysim-fraud-detection-src",
+    "repository": "https://github.com/rayenlatrech/fraud-detection-paysim",
+    "commit": "6d93862066ec6a918ffc6d111c9a8f70982834ba",
+    "files": [
+      {
+        "path": "LICENSE",
+        "sha256": "56dd31bf369031b8ed533b5199e1e1e465446835e47cb5184bc9c0351ac6804c",
+        "git_blob": "21ba3b10f2ffb061e99241cf20f0ed5297443014"
+      },
+      {
+        "path": "README.md",
+        "sha256": "0229007c5475fb6890252e696b749788b87986e5e1632cba632c2c25a4d185ec",
+        "git_blob": "8d4ef9eb5d499ee851f1e4a1d4d8af677ae2d995"
+      },
+      {
+        "path": "requirements.txt",
+        "sha256": "5fb775a91d950c032d7433409611958a943706b2dfd92d3ea258dd6e42807344",
+        "git_blob": "03a1ad06761ebc14e711b4970e7b2d6a21be7ad1"
+      },
+      {
+        "path": "src/__init__.py",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "git_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+      },
+      {
+        "path": "src/config.py",
+        "sha256": "d5b874e8bbcac0e7e4598c8cc042bb093f2de8f0c43523d23ee63d59d4284d85",
+        "git_blob": "356cde707997a956917338ff84e295f5e54ebde8"
+      },
+      {
+        "path": "src/data/__init__.py",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "git_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+      },
+      {
+        "path": "src/data/clean_dataset.py",
+        "sha256": "73b052ecbcb4a7c5148b8f601f7d0656a4032bd0f32a8218b5a8b6e37f0eac3a",
+        "git_blob": "2dbaa3db1c87c289659ead782c184ee36478ad6b"
+      },
+      {
+        "path": "src/data/make_dataset.py",
+        "sha256": "3bd83bfe9e9ebb60b69db5cc38df96c0289e66c99daeeb0db59cf89b6c3846fc",
+        "git_blob": "ceb54e50c7918952e72062d643121ba31338049e"
+      },
+      {
+        "path": "src/eda/__init__.py",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "git_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+      },
+      {
+        "path": "src/eda/explore_balances.py",
+        "sha256": "e26ca29da6b0fb2346d2d6081985a2903cc33c56836d7aab8868f7dc200ebdd1",
+        "git_blob": "4664b7a1cc201e7faf91dd29fd9c798f47426019"
+      },
+      {
+        "path": "src/eda/explore_data.py",
+        "sha256": "53575e7cdfcaa7dd108c898e80d4af31c9dedb92bb620f34eccea045f42a6d91",
+        "git_blob": "dd08808783135b177d1da3dc1f44227b62d67171"
+      },
+      {
+        "path": "src/explain/__init__.py",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "git_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+      },
+      {
+        "path": "src/explain/shap_single.py",
+        "sha256": "14a3842cf23d7b37a21d375acc0598d2b9a5f7be5d37ec4e1260906405b20a28",
+        "git_blob": "976e20cd3f38e3cd5e6871857f70369d6a100abe"
+      },
+      {
+        "path": "src/explain/shap_xgboost.py",
+        "sha256": "b402252fd29fe8505d4d43ed94a22b507d99690500a8becac70e6a2cefec16e1",
+        "git_blob": "4344f811eb379d6ecc755a6a844c63b2ccbfd4f4"
+      },
+      {
+        "path": "src/features/__init__.py",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "git_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+      },
+      {
+        "path": "src/features/build_features.py",
+        "sha256": "8fd594f9ddfad29d9128b89f44346c9a7a381f3e3b601937da2cb04ba7018247",
+        "git_blob": "5c7f0695e170ba84c3fbc080f467729efb1122b4"
+      },
+      {
+        "path": "src/models/__init__.py",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "git_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+      },
+      {
+        "path": "src/models/train_model.py",
+        "sha256": "446034f5c35e8a0fe1e204e419b2f67ecf2aa4e56b3a381119d6e525f04f43c9",
+        "git_blob": "4cfd471ea173d01e65e83dba60934ae59a38a756"
+      },
+      {
+        "path": "src/models/train_xgboost_gpu.py",
+        "sha256": "0856449ad33465b5b8a69b1dfede153d0e248dbd753679d08a74bb511e6089da",
+        "git_blob": "aaf75fc57619cd1c15302a59635885f93cf410ff"
+      },
+      {
+        "path": "src/utils/__init__.py",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "git_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+      },
+      {
+        "path": "src/utils/io.py",
+        "sha256": "3ddd20b192597795262e0a2c27ad0b473ab3b0680fff91190947dbd410701e41",
+        "git_blob": "45cf22e5ed265a056d6a308eb2a823c2eafee85c"
+      }
+    ],
+    "mode": "verified_source_snapshot"
+  }
+]

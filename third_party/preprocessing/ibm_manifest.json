@@ -1,0 +1,62 @@
+{
+  "repository": "https://github.com/IBM/Multi-GNN",
+  "files": [
+    {
+      "sha256": "1eb85fc97224598dad1852b5d6483bbcf0aa8608790dcc657a5a2a761ae9c8c6",
+      "path": "LICENSE"
+    },
+    {
+      "sha256": "9c4c63281b868a09c74a11280c60b5761c482716dc67bdcf61d34e6b3f992e58",
+      "path": "README.md"
+    },
+    {
+      "sha256": "1dc4b97c7e59c37ccb7b037c6656d2dd140aabea1507fb725a9721c13a2acf2e",
+      "path": "data_config.json"
+    },
+    {
+      "sha256": "5f470e0ae706567077287e5d44bfe9387464134463482bf2d1ab4f2ba6ee3325",
+      "path": "data_loading.py"
+    },
+    {
+      "sha256": "d33487df17ce2b92abdcd047df646d5a3944e600f38b570f71061b47db60a38c",
+      "path": "data_util.py"
+    },
+    {
+      "sha256": "5a23a4f4913dbc4e4e0d2e6767dc818c44ccd21871208003b4c89c12b32f501d",
+      "path": "env.yml"
+    },
+    {
+      "sha256": "bbfc203f3cd6952b3e22a5235d3bb6ffd1a2c7f19151e0e398e0877031151a7b",
+      "path": "format_kaggle_files.py"
+    },
+    {
+      "sha256": "1a4192ff7459715ff56543694e3f79c9f90695bafef73f1289ea36afe9ad2091",
+      "path": "inference.py"
+    },
+    {
+      "sha256": "16aa691cf7da5d212792ba14b5f529adf3a61cca28a04f1634544317cf11ef1a",
+      "path": "main.py"
+    },
+    {
+      "sha256": "6af1c444610691da05cb452da9b2ace66b530d574cff31813d3efe2cd25f8f37",
+      "path": "model_settings.json"
+    },
+    {
+      "sha256": "2bbb0c9d0b601bdafa91b499afd1878c64ccf47da6a1f943113aa73c7a31e7b5",
+      "path": "models.py"
+    },
+    {
+      "sha256": "627da8137dcd91b72256dc6d65e1b88aed9ba3bc935773c8a9c97dffda37c87c",
+      "path": "train_util.py"
+    },
+    {
+      "sha256": "ec06218d2404393c5e42b1880f8b470169ea7014bc55effc6e3d5bf0a1ea988c",
+      "path": "training.py"
+    },
+    {
+      "sha256": "6a902837c8f4d4c19e3d42993eb6cc8315774b71a27416f77de997fcb798bb3b",
+      "path": "util.py"
+    }
+  ],
+  "commit": "252b0252afca109d1d216c411c59ff70753b25fc"
+}

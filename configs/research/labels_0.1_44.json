@@ -1,0 +1,45 @@
+{
+  "data_dir": "D:/\u79d1\u7814/MuGEL-AML-mvp/amlsim_hi_small",
+  "run_dir": "outputs/research_labels_0.1_44",
+  "seed": 44,
+  "device": "cpu",
+  "threads": 1,
+  "epochs": 10,
+  "gate_epochs": 5,
+  "batch_size": 16,
+  "lr": 0.001,
+  "gate_lr": 0.001,
+  "loss": "bce",
+  "ssl_weight": 0.1,
+  "group_weight": 0.1,
+  "limit": 0,
+  "timeout": 86400,
+  "explain_count": 10,
+  "diagnostic_count": 10,
+  "data": {
+    "budget": 128,
+    "depth": 3,
+    "candidates": 8,
+    "max_accounts": 32,
+    "cache_size": 512
+  },
+  "model": {
+    "hidden": 32,
+    "ablation": "full",
+    "eta": 1.0
+  },
+  "semantic": {
+    "enabled": true,
+    "base_url": "https://api.deepseek.com",
+    "model": "deepseek-flash",
+    "budget": 300,
+    "per_split_budget": 100,
+    "boundary_fraction": 0.2,
+    "max_tokens": 2048,
+    "timeout": 90,
+    "cache_dir": "outputs/deepseek_cache",
+    "api_key_file": "configs/deepseek.local.json"
+  },
+  "label_fraction": 0.1,
+  "explanation_semantic_budget": 30
+}
