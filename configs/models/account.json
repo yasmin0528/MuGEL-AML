@@ -1,0 +1,4 @@
+{
+  "data": {"budget": 128, "depth": 3, "candidates": 8, "max_accounts": 32, "cache_size": 512},
+  "model": {"hidden": 32, "ablation": "full", "eta": 1.0}
+}

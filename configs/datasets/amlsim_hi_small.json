@@ -1,0 +1,7 @@
+{
+  "dataset": "amlsim_hi_small",
+  "raw_root": "data/raw",
+  "processed_root": "data/processed",
+  "data_dir": "data/processed/amlsim_hi_small",
+  "validation_dir": "outputs/data_validation/amlsim_hi_small"
+}

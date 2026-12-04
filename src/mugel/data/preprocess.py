@@ -10,7 +10,7 @@ import pandas as pd
 from .labels import read_patterns, transaction_key
 
 ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_OUTPUT = Path('D:/科研/MuGEL-AML-mvp')
+DEFAULT_OUTPUT = Path('data/processed')
 DATASETS = ('amlsim_hi_small', 'amlsim_li_small', 'XploreML', 'PaySim', 'CryptopiaHacker')
 
 
@@ -281,7 +281,7 @@ def prepare(dataset, data_root=ROOT / 'data', output_root=DEFAULT_OUTPUT,
                               'timestamp_max': int(times[split == i].max()),
                               'positive_ratio': float(data['y'][split == i].mean())}
                         for i, name in enumerate(['train', 'val', 'test'])})
-    from .graph_builder import build_history, STRUCTURAL
+    from .index import build_history, STRUCTURAL
     meta.update(build_history({k: data[k] for k in STRUCTURAL}, out, cfg))
     with open(out / 'meta.json', 'w', encoding='utf-8') as f:
         json.dump(meta, f, indent=2, ensure_ascii=False)

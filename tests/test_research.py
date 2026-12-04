@@ -5,11 +5,12 @@ import unittest
 from pathlib import Path
 import numpy as np
 import torch
-from mugel.data.graph_builder import build_history
-from mugel.research.data import Dataset
-from mugel.research.model import Model,ABLATIONS
-from mugel.research.semantic import Client,evidence,verify,select_boundary
-from mugel.research.runner import run
+from mugel.data.index import build_history
+from mugel.data.dataset import Dataset
+from mugel.models.model import MuGELAML as Model, ABLATIONS
+from mugel.llm.client import Client
+from mugel.models.semantic import evidence,verify,select_boundary
+from mugel.training.trainer import run
 
 
 def create_fixture(folder):
@@ -76,21 +77,48 @@ class ResearchTests(unittest.TestCase):
         np.testing.assert_array_equal(select_boundary([.1,.49,.51,.9],.5,.1,1),[1])
     def test_end_to_end_two_stage(self):
         c=dict(data_dir=str(self.folder),run_dir=str(Path(self.tmp.name)/'run'),epochs=1,gate_epochs=1,
-               batch_size=8,explain_count=1,timeout=120,model={'hidden':8},
+               batch_size=8,explain_count=1,timeout=120,log_every=5,model={'hidden':8},
                semantic=dict(enabled=True,model='fixture',budget=100,per_split_budget=12,boundary_fraction=1.))
         result=run(c,transport=mock)
         self.assertTrue(result['development_only']); self.assertTrue(result['semantic_enabled'])
         self.assertGreater(result['semantic_usage']['calls'],0)
         history=json.loads((Path(c['run_dir'])/'history.json').read_text())
         self.assertEqual([r['stage'] for r in history],[1,2])
+        progress = (Path(c['run_dir'])/'progress.log').read_text(encoding='utf-8')
+        self.assertIn('phase=graph_train state=running done=5 total=36', progress)
+        self.assertIn('phase=semantic_rank_train state=complete done=36 total=36 percent=100.00', progress)
+        self.assertIn('phase=semantic_request state=start split=train request=1', progress)
+        self.assertIn('status=valid verified=', progress)
+        self.assertIn('phase=gate_train state=complete', progress)
+        self.assertIn('phase=graph_test state=complete done=12 total=12', progress)
+        self.assertIn('phase=run state=complete metrics=metrics.json', progress)
         stage1=torch.load(Path(c['run_dir'])/'stage1.pt',weights_only=True)
         final=torch.load(Path(c['run_dir'])/'best.pt',weights_only=True)['state']
         for k,v in stage1.items():
             if not k.startswith(('gate.','correction.')): self.assertTrue(torch.equal(v,final[k]),k)
         self.assertTrue((Path(c['run_dir'])/'explanations.json').exists())
 
+    def test_sampling_trainer_keeps_holdouts_and_releases_sidecar(self):
+        from mugel.data.features import build_features
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            folder = root/'data'; folder.mkdir()
+            create_fixture(folder)
+            metadata = folder/'meta.json'
+            meta = json.loads(metadata.read_text(encoding='utf-8'))
+            meta['dataset'] = 'synthetic_sampling_test'
+            metadata.write_text(json.dumps(meta), encoding='utf-8')
+            build_features(folder, root/'features')
+            result = run(dict(data_dir=str(folder), run_dir=str(root/'run'), epochs=1, explain_count=0,
+                data=dict(feature_dir=str(root/'features')), sampling=dict(epoch_size=24, positive_fraction=.25)))
+            draw = np.load(root/'run/train_draw_epoch_1.npy')
+            labels, splits = [np.load(folder/f'{key}.npy') for key in ('y','split')]
+            self.assertEqual((len(draw), int(labels[draw].sum()), int(splits[draw].sum())), (24, 6, 0))
+            self.assertEqual(result['validation']['count'], int((splits == 1).sum()))
+            self.assertEqual(result['test']['count'], int((splits == 2).sum()))
+
     def test_raw_injection_future_control(self):
-        from mugel.research.robustness import inject
+        from mugel.evaluation.robustness import inject
         ds=Dataset(self.folder); source=ds.sample(50)
         future=Path(self.tmp.name)/'future_injection'
         past=Path(self.tmp.name)/'past_injection'
@@ -105,7 +133,7 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(int((past_ds.a['split']==2).sum()),12)
 
     def test_explanation_reverification(self):
-        from mugel.research.explain import explain
+        from mugel.evaluation.explain import explain
         ds=Dataset(self.folder); model=Model(hidden=8)
         client=Client(dict(model='fixture',budget=20),Path(self.tmp.name)/'explain_cache',mock)
         result=explain(ds,model,25,.8,semantic_client=client)

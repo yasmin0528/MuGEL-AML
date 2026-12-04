@@ -1,0 +1,20 @@
+{
+  "extends": ["graph.json", "../datasets/XploreML.json"],
+  "data_dir": "${MUGEL_XPLORE_PROCESSED}",
+  "run_dir": "${MUGEL_XPLORE_RUN}",
+  "seed": 42,
+  "device": "cpu",
+  "epochs": 1,
+  "gate_epochs": 2,
+  "limit": 0,
+  "f1_average": "macro",
+  "timeout": 259200,
+  "log_every": 1000,
+  "save_resume": true,
+  "data": {"budget": 32, "depth": 2, "candidates": 8, "max_accounts": 32, "cache_size": 256},
+  "model": {"hidden": 16},
+  "semantic": {"enabled": true, "backend": "vllm", "base_url": "http://127.0.0.1:11434/v1",
+               "model": "dolphin-llama3:8b", "budget": 36, "per_split_budget": 12,
+               "boundary_fraction": 0.2, "max_tokens": 1100, "timeout": 180,
+               "empty_gate_policy": "graph", "request_error_policy": "graph"}
+}

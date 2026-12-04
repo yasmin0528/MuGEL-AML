@@ -1,0 +1,7 @@
+{
+  "dataset": "XploreML",
+  "raw_root": "data/raw",
+  "processed_root": "data/processed",
+  "data_dir": "data/processed/XploreML",
+  "validation_dir": "outputs/data_validation/XploreML"
+}

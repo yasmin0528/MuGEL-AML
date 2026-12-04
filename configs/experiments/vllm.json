@@ -1,0 +1,7 @@
+{
+  "extends": "graph.json",
+  "run_dir": "outputs/experiments/amlsim_hi_small/vllm/seed42",
+  "semantic": {"enabled": true, "backend": "vllm", "base_url": "http://127.0.0.1:8000/v1",
+               "model": "mugel-aml", "budget": 300, "per_split_budget": 100, "boundary_fraction": 0.2,
+               "max_tokens": 4096, "timeout": 120}
+}

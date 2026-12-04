@@ -1,145 +1,103 @@
-"""Target-causal PyG samples. CPU only; no training performed here."""
-import argparse
+"""Strict-history snapshots and supervision kept in separate interfaces."""
+import hashlib
 import json
 from pathlib import Path
 import numpy as np
 import torch
-from torch_geometric.data import Data, Batch
-from torch.utils.data import Dataset
-from .preprocess import DEFAULT_OUTPUT, DATASETS
-from .graph_builder import History
-from .group_builder import build_candidates
-from .labels import candidate_labels, reference_labels, EventIndex, make_member_targets
+from .account_snapshot import AccountDataset
+from .account_graph import account_groups, account_views
+from .features import FeatureStore
 
 
-class MultiViewTransactionData(Data):
-    def __inc__(self, key, value, *args, **kwargs):
-        sizes = {'temporal_hyperedge_index': self.num_temporal,
-                 'frequency_hyperedge_index': self.num_frequency,
-                 'candidate_membership_index': self.num_candidates,
-                 'reference_membership': self.num_reference}
-        if key in sizes:
-            return torch.tensor([[self.num_nodes], [int(sizes[key])]])
-        if key == 'flow_edge_index':
-            return self.num_nodes
-        return 0
+class Dataset(AccountDataset):
+    def __init__(self, folder, config=None):
+        c = dict(config or {})
+        super().__init__(folder, c.get('budget',128), c.get('depth',3), c.get('candidates',8), c.get('gap'))
+        self.options = c
+        self.max_accounts = c.get('max_accounts',32)
+        self.rules = c.get('rules',True)
+        self.types = set(c.get('types',['chain','cycle','fan_in','fan_out']))
+        self.meta['config'] = dict(self.meta['config'])
+        for k in ('flow_window','temporal_window','frequency_window'):
+            if k in c:
+                self.meta['config'][k] = c[k]
+        if self.max_accounts < 2 or min(self.meta['config'][k] for k in ('flow_window','temporal_window','frequency_window')) <= 0:
+            raise ValueError('Invalid graph parameters')
+        self.history.config = self.meta['config']
+        # Training-only fit. Recompute for alternative time splits via the preprocess command.
+        count = 0; total = np.zeros(2); squared = np.zeros(2)
+        for start in range(0,len(self.a['x']),100000):
+            mask = self.a['split'][start:start+100000] == 0
+            values = self.a['x'][start:start+100000,:2][mask].astype(np.float64)
+            total += values.sum(0); squared += (values**2).sum(0); count += len(values)
+        if not count:
+            raise ValueError('Empty training split')
+        self.mean = total/count
+        self.std = np.sqrt(np.maximum(squared/count-self.mean**2,1e-12))
+        self.membership = np.load(Path(folder)/'reference_membership.npy',mmap_mode='r')
+        self.features = FeatureStore(folder, c['feature_dir']) if c.get('feature_dir') else None
+        self.cache = {}
+        self.cache_size = c.get('cache_size',512)
+        manifest = json.dumps(dict(meta=self.meta,options=c,mean=self.mean.tolist(),std=self.std.tolist()),sort_keys=True)
+        files = [(p.name,p.stat().st_size,p.stat().st_mtime_ns) for p in sorted(Path(folder).glob('*.npy'))]
+        self.fingerprint = hashlib.sha256((manifest+repr(files)).encode()).hexdigest()
 
-    def __cat_dim__(self, key, value, *args, **kwargs):
-        return 1 if key.endswith('_index') or key == 'reference_membership' else 0
+    def sample(self,target,removed=()):
+        key = (int(target),tuple(sorted(map(int,removed))))
+        if key in self.cache:
+            return self.cache[key]
+        # Parent provides bounded account-neighborhood expansion only.
+        s = super().sample(target,removed)
+        d,cfg = self.history.data,self.meta['config']
+        now,accounts,ids = s['timestamp'],s['account_ids'],s['evidence_ids']
+        excluded=set(map(int,removed))
+        def history(account,window,role=None):
+            v=np.unique(np.concatenate([self.history.account_history(int(account),r,now,now-window)
+                                       for r in ([role] if role else ['src','dst'])]))
+            return v[~np.isin(v,list(excluded))] if excluded else v
+        # Account aggregate statistics use complete indexed windows, not sampled edges.
+        x=np.zeros((len(accounts),4),np.float32); counts=[]; gaps=[]
+        for i,a in enumerate(accounts):
+            for j,r in enumerate(('src','dst')):
+                v=history(a,cfg['flow_window'],r)
+                x[i,j]=np.log1p(len(v))
+                x[i,j+2]=float(((self.a['x'][v,j]-self.mean[j])/self.std[j]).mean()) if len(v) else 0
+            counts.append(len(history(a,cfg['frequency_window'])))
+        for a in accounts[s['endpoints'].numpy()]:
+            v=history(a,cfg['flow_window'])
+            gaps.append(np.log1p(now-int(d['timestamp'][v[-1]])) if len(v) else 0.)
+        s['x']=torch.tensor(x)
+        s['target_x']=torch.cat([s['target_x'],torch.tensor(gaps,dtype=torch.float32)])
+        s['target_x'][:2]=(s['target_x'][:2]-torch.tensor(self.mean))/torch.tensor(self.std)
+        s['edge_attr'][:,:2]=(s['edge_attr'][:,:2]-torch.tensor(self.mean))/torch.tensor(self.std)
+        s['edge_categories']=torch.tensor(np.array(self.a['categories'][ids]),dtype=torch.long)
+        temporal, frequency, temporal_records, frequency_records = account_views(
+            d, cfg, ids, s['edge_index'].numpy(), accounts, counts, self.max_accounts, history)
+        s.update(temporal=temporal, frequency=frequency,
+                 temporal_records=temporal_records, frequency_records=frequency_records)
+        roots = [int(d[role][target]) for role in ('src', 'dst')]
+        groups, kinds, features = account_groups(d, cfg, ids, roots, now, max_accounts=self.max_accounts,
+            k=self.k, depth=self.depth, rules=self.rules, gap=self.gap, types=self.types)
+        s.update(groups=[torch.tensor(np.searchsorted(ids,g)) for g in groups],group_ids=groups,group_kinds=kinds,
+                 group_features=torch.tensor(features,dtype=torch.float32).reshape(-1,13),
+                 snapshot_truncated=len(ids)>=self.budget)
+        if self.features is not None and not excluded:
+            s['engineered_x'] = torch.from_numpy(self.features.take([target])[0])
+        if self.cache_size:
+            if len(self.cache)>=self.cache_size: self.cache.pop(next(iter(self.cache)))
+            self.cache[key]=s
+        return s
 
-
-class TransactionDataset(Dataset):
-    def __init__(self, folder, split='train'):
-        self.folder = Path(folder)
-        self.meta = json.loads((self.folder / 'meta.json').read_text(encoding='utf-8'))
-        self.history = History(folder, self.meta['config'])
-        self.arrays = {k: np.load(self.folder / f'{k}.npy', mmap_mode='r')
-                       for k in ('x', 'categories', 'transaction_id', 'y', 'split', 'reference_membership')}
-        self.events = EventIndex(self.arrays['reference_membership'], self.history.data['timestamp'])
-        if split not in ('train', 'val', 'test', 'all'):
-            raise ValueError(split)
-        self.targets = np.arange(len(self.arrays['y'])) if split == 'all' else np.flatnonzero(self.arrays['split'] == ('train', 'val', 'test').index(split))
-
-    def __len__(self):
-        return len(self.targets)
-
-    def __getitem__(self, index):
-        return self.get_target_sample(int(self.targets[index]))
-
-    def get_target_sample(self, target):
-        """target is the chronological row index, not the source/native TX_ID."""
-        candidates = build_candidates(self.history, target)
-        anchors = np.concatenate(candidates) if candidates else np.array([target])
-        nodes, flow, attr, temporal, frequency, nt, nf = self.history.views(target, anchors)
-        member = (np.vstack([np.concatenate([np.searchsorted(nodes, c) for c in candidates]),
-                             np.repeat(np.arange(len(candidates)), [len(c) for c in candidates])])
-                  if candidates else np.empty((2, 0), np.int64))
-        risk, risk_mask = candidate_labels(candidates, self.arrays['y'])
-        ref, ref_mask, ref_ids = reference_labels(nodes, self.arrays['reference_membership'], self.arrays['y'], self.meta['reference_supported'])
-        candidate_nodes = np.zeros(len(nodes), bool)
-        candidate_nodes[member[0]] = True
-        ref_mask &= candidate_nodes
-        target_mask = nodes == target
-        # Do not expose historical transaction labels through the public sample.
-        y = np.full(len(nodes), -1, np.int64)
-        y[target_mask] = self.arrays['y'][target]
-        d = self.history.data
-        tensor = lambda a: torch.from_numpy(np.array(a, copy=True))
-        sample = MultiViewTransactionData(
-            x=tensor(self.arrays['x'][nodes]), categories=tensor(self.arrays['categories'][nodes]),
-            transaction_id=tensor(self.arrays['transaction_id'][nodes]),
-            chronological_id=tensor(nodes), src_account_id=tensor(d['src'][nodes]),
-            dst_account_id=tensor(d['dst'][nodes]), timestamp=tensor(d['timestamp'][nodes]),
-            flow_edge_index=tensor(flow).long(), flow_edge_attr=tensor(attr),
-            temporal_hyperedge_index=tensor(temporal).long(), frequency_hyperedge_index=tensor(frequency).long(),
-            candidate_membership_index=tensor(member).long(), target_mask=tensor(target_mask),
-            context_mask=tensor(~target_mask), y=tensor(y), y_mask=tensor(target_mask & (y >= 0)),
-            candidate_risk_y=tensor(risk), candidate_risk_mask=tensor(risk_mask),
-            reference_membership=tensor(ref).long(), reference_membership_mask=tensor(ref_mask),
-            reference_group_id=tensor(ref_ids), as_of=torch.tensor([d['timestamp'][target]]),
-            num_temporal=nt, num_frequency=nf, num_candidates=len(candidates), num_reference=len(ref_ids))
-        for key, value in zip(("member_y", "member_mask", "matched_event_id", "match_status"),
-                              make_member_targets(candidates, target, self.events, self.arrays["y"])):
-            sample[key] = tensor(value)
-        self.check(sample)
-        return sample
-
-    @staticmethod
-    def check(s):
-        assert int(s.target_mask.sum()) == 1
-        assert torch.all(s.timestamp[s.context_mask] < s.as_of[0])
-        assert torch.all(s.y[s.context_mask] == -1)
-        assert len(s.x) == len(s.y) == len(s.transaction_id)
-        for key, size in [('flow_edge_index', s.num_nodes), ('temporal_hyperedge_index', s.num_temporal),
-                          ('frequency_hyperedge_index', s.num_frequency), ('candidate_membership_index', s.num_candidates),
-                          ('reference_membership', s.num_reference)]:
-            v = s[key]
-            assert v.shape[0] == 2
-            if v.numel():
-                assert v.min() >= 0 and v[0].max() < s.num_nodes and v[1].max() < size
-        a, b = s.flow_edge_index
-        assert torch.all(s.timestamp[a] < s.timestamp[b])
-        assert torch.all(s.dst_account_id[a] == s.src_account_id[b])
-
-
-def smoke_test(folder):
-    ds = TransactionDataset(folder, 'all')
-    # Real samples across the timeline, plus positive samples for group supervision.
-    positives = np.flatnonzero(ds.arrays['y'] == 1)
-    indices = np.unique(np.r_[np.linspace(0, len(ds) - 1, 12, dtype=int), positives[:12]])
-    samples = [ds.get_target_sample(int(i)) for i in indices]
-    batch = Batch.from_data_list(samples)
-    recovered = batch.to_data_list()
-    for original, restored in zip(samples, recovered):
-        for key, value in original:
-            if isinstance(value, torch.Tensor):
-                assert torch.equal(value, restored[key]), key
-    for key in ('flow_edge_index', 'temporal_hyperedge_index', 'frequency_hyperedge_index', 'candidate_membership_index', 'reference_membership'):
-        offset_n = offset_g = offset_e = 0
-        count_key = {'temporal_hyperedge_index': 'num_temporal', 'frequency_hyperedge_index': 'num_frequency',
-                     'candidate_membership_index': 'num_candidates', 'reference_membership': 'num_reference'}.get(key)
-        for s in samples:
-            v = s[key]
-            expected = v + torch.tensor([[offset_n], [offset_n if count_key is None else offset_g]])
-            assert torch.equal(batch[key][:, offset_e:offset_e + v.shape[1]], expected)
-            offset_n += s.num_nodes
-            offset_g += int(s[count_key]) if count_key else 0
-            offset_e += v.shape[1]
-    result = dict(samples=len(samples), sample_nodes=sum(s.num_nodes for s in samples),
-                  sample_flow_edges=sum(s.flow_edge_index.shape[1] for s in samples),
-                  sample_temporal_hyperedges=sum(s.num_temporal for s in samples),
-                  sample_frequency_hyperedges=sum(s.num_frequency for s in samples),
-                  sample_candidates=sum(s.num_candidates for s in samples), batch_test='passed')
-    print(json.dumps(result, indent=2))
-    return result
-
-
-if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--dataset', required=True, choices=DATASETS)
-    parser.add_argument('--output-root', type=Path, default=DEFAULT_OUTPUT)
-    parser.add_argument('--smoke-test', action='store_true', required=True)
-    args = parser.parse_args()
-    if args.dataset == 'CryptopiaHacker':
-        raise NotImplementedError('CryptopiaHacker: unconfirmed axis-to-address mapping')
-    smoke_test(args.output_root / args.dataset)
+    def group_targets(self,s):
+        """Auxiliary event-cohesion supervision; training-only, unknown is -1."""
+        result=[]; tx,event=self.membership
+        for g in s['group_ids']:
+            if (not self.meta.get('reference_supported') or self.meta.get('dataset') == 'XploreML'
+                    or np.any(self.a['split'][g]!=0)):
+                result.append(-1.); continue
+            sets=[set(event[np.searchsorted(tx,i,'left'):np.searchsorted(tx,i,'right')].tolist()) for i in g]
+            common=set.intersection(*sets) if sets else set()
+            if common: result.append(1.)
+            elif np.all(self.a['y'][g]==0): result.append(0.)
+            else: result.append(-1.)
+        return torch.tensor(result)

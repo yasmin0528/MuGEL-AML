@@ -1,0 +1,5 @@
+{
+  "extends": "../experiments/graph.json",
+  "run_dir": "outputs/experiments/amlsim_hi_small/no_groups/seed42",
+  "model": {"ablation": "no_groups"}
+}

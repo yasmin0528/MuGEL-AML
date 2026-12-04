@@ -3,6 +3,7 @@ import argparse
 import ctypes
 import json
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -12,8 +13,11 @@ from torch_geometric.data import Batch
 from torch_geometric.loader import DataLoader
 from torch.utils.data import Subset
 
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from mugel.data.audit import audit_dataset
-from mugel.data.causal import CausalDataset, SamplerConfig
+from legacy.phase1 import CausalDataset, SamplerConfig
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -74,7 +78,7 @@ def smoke(folder, config):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--config', type=Path, default=ROOT/'configs/phase1.json')
+    parser.add_argument('--config', type=Path, default=ROOT/'legacy/config_snapshots/phase1.json')
     parser.add_argument('--mode', choices=['all', 'audit', 'smoke'], default='all')
     args = parser.parse_args()
     cfg = json.loads(args.config.read_text(encoding='utf-8'))

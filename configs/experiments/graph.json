@@ -1,0 +1,18 @@
+{
+  "extends": ["../datasets/amlsim_hi_small.json", "../models/account.json"],
+  "run_dir": "outputs/experiments/amlsim_hi_small/graph/seed42",
+  "seed": 42,
+  "device": "cpu",
+  "threads": 1,
+  "epochs": 10,
+  "gate_epochs": 5,
+  "batch_size": 16,
+  "lr": 0.001,
+  "gate_lr": 0.001,
+  "loss": "bce",
+  "ssl_weight": 0.1,
+  "group_weight": 0.1,
+  "limit": 0,
+  "timeout": 86400,
+  "semantic": {"enabled": false}
+}

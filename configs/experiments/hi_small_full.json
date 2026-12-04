@@ -1,0 +1,6 @@
+{
+  "extends": ["xploreml_full.json", "../datasets/amlsim_hi_small.json"],
+  "data_dir": "${MUGEL_HI_SMALL_PROCESSED}",
+  "run_dir": "${MUGEL_HI_SMALL_RUN}",
+  "timeout": 864000
+}

@@ -1,0 +1,7 @@
+{
+  "dataset": "PaySim",
+  "raw_root": "data/raw",
+  "processed_root": "data/processed",
+  "data_dir": "data/processed/PaySim",
+  "validation_dir": "outputs/data_validation/PaySim"
+}

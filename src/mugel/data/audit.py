@@ -9,7 +9,7 @@ import pandas as pd
 
 from .labels import read_patterns, transaction_key
 from .preprocess import binary_column, integer_column, encode
-from .causal import fit_train_normalization
+from .features import fit_train_normalization
 
 
 SOURCES = {'amlsim_hi_small': 'AMLSIM/HI-Small_Trans.csv',
