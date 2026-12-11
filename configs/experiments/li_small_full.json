@@ -1,0 +1,9 @@
+{
+  "extends": ["xploreml_tongji.json", "../datasets/amlsim_li_small.json"],
+  "run_dir": "outputs/experiments/amlsim_li_small/full_sampled/seed42",
+  "device": "cuda",
+  "build_features": false,
+  "data": {"feature_dir": "outputs/data_validation/amlsim_li_small/features"},
+  "sampling": {"positive_fraction": 0.05, "positive_max_repeats": 4},
+  "timeout": 864000
+}

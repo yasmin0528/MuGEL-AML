@@ -29,6 +29,32 @@ PYTHONPATH=src python -m mugel.cli train --config configs/experiments/xploreml_t
 
 SoleAPI 客户端使用非流式 Responses 请求，让提示词约束 JSON 格式。评分和引用仍走相同的核验流程。
 
+## HI-Small 和 LI-Small 加权重采样实验
+
+两个 `*_small_full.json` 实验都从完整训练集按难度抽取真实交易，每轮正例占 5%，单笔正例最多抽取 4 次。需要 10% 时将对应实验的 `sampling.positive_fraction` 改为 `0.10`。每轮目标数随比例变化，历史图、验证集和测试集保持完整。训练使用普通 BCE，抽样顺序保存为 `train_draw_epoch_1.npy`。通用 `graph.json` 仍可用于未采样基线。
+
+在仓库根目录运行。将 LI-Small_Trans.csv 和 LI-Small_Patterns.txt 放入 `data/raw/AMLSIM/`。LI 默认使用 CUDA 和 SoleAPI，启动训练前按上文在云端配置本地密钥。启用语义评分会向 SoleAPI 发送选中交易的结构化证据。
+
+```bash
+export PYTHONPATH=src
+python3 -m mugel.cli prepare --config configs/datasets/amlsim_li_small.json
+python3 -m mugel.cli validate --config configs/datasets/amlsim_li_small.json
+python3 -m mugel.cli train --config configs/experiments/li_small_full.json
+```
+
+HI 默认使用 CPU 和本地 Ollama。准备同名 HI 数据并启动模型服务后运行以下命令。
+
+```bash
+export PYTHONPATH=src
+export MUGEL_HI_SMALL_PROCESSED=data/processed/amlsim_hi_small
+export MUGEL_HI_SMALL_RUN=outputs/experiments/amlsim_hi_small/full_sampled/seed42
+python3 -m mugel.cli prepare --config configs/datasets/amlsim_hi_small.json
+python3 -m mugel.cli validate --config configs/datasets/amlsim_hi_small.json
+python3 -m mugel.cli train --config configs/experiments/hi_small_full.json
+```
+
+已有匹配的预处理数据和特征时可跳过前两步。若使用自定义路径，请让 `data.feature_dir` 指向对应验证目录下的 `features`。重复运行请使用新的验证和训练输出目录。
+
 ## 复现资料
 
 - [架构、模型接口与 checkpoint](docs/architecture.md)

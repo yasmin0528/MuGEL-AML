@@ -2,5 +2,8 @@
   "extends": ["xploreml_full.json", "../datasets/amlsim_hi_small.json"],
   "data_dir": "${MUGEL_HI_SMALL_PROCESSED}",
   "run_dir": "${MUGEL_HI_SMALL_RUN}",
+  "build_features": false,
+  "data": {"feature_dir": "outputs/data_validation/amlsim_hi_small/features"},
+  "sampling": {"positive_fraction": 0.05, "positive_max_repeats": 4},
   "timeout": 864000
 }

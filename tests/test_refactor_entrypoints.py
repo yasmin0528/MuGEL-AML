@@ -15,6 +15,20 @@ from test_research import create_fixture
 
 
 class RefactorTests(unittest.TestCase):
+    def test_small_full_sampling_defaults(self):
+        for name in ('hi', 'li'):
+            dataset = f'amlsim_{name}_small'
+            prep = load_config(f'configs/datasets/{dataset}.json')
+            run = load_config(f'configs/experiments/{name}_small_full.json')
+            self.assertTrue(prep['build_features'])
+            self.assertEqual(run['dataset'], dataset)
+            self.assertEqual(Path(run['data']['feature_dir']), Path(prep['validation_dir'])/'features')
+            self.assertEqual(run['sampling']['positive_fraction'], .05)
+            self.assertEqual(run['sampling']['positive_max_repeats'], 4)
+            self.assertEqual(run['limit'], 0)
+            self.assertIsNone(run.get('train_negative_ratio'))
+            self.assertEqual(run['f1_average'], 'macro')
+
     def test_config_inheritance_and_credentials(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
