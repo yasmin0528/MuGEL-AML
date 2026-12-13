@@ -3,5 +3,9 @@
   "raw_root": "data/raw",
   "processed_root": "data/processed",
   "data_dir": "data/processed/PaySim",
-  "validation_dir": "outputs/data_validation/PaySim"
+  "validation_dir": "outputs/data_validation/PaySim",
+  "preprocess": {"ratios": [0.7, 0.15, 0.15], "chunksize": 200000,
+    "flow_window": 24, "temporal_window": 1, "frequency_window": 24,
+    "top_k": 16, "min_frequency": 3, "dfs_depth": 3, "max_candidates": 6,
+    "dfs_neighbors": 16, "max_group_size": 64}
 }
