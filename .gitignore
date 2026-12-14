@@ -13,6 +13,6 @@ data/**
 !data/**/
 !data/**/.gitkeep
 !data/**/README.md
-outputs/**
-!outputs/**/
-!outputs/**/.gitkeep
+# Generated training results (existing tracked .gitkeep files stay tracked).
+/output/
+/outputs/
