@@ -6,6 +6,7 @@ from torch import nn
 from torch.nn import functional as F
 from torch_geometric.nn import GATv2Conv, SAGEConv, HypergraphConv
 
+from ..data.features import FEATURE_NAMES
 from .encoder import encode
 from .group import enhance
 from .fusion import fuse
@@ -15,7 +16,7 @@ ABLATIONS=('full','mlp','gat','sage','no_temporal','no_frequency','no_groups','u
 
 
 class MuGELAML(nn.Module):
-    def __init__(self,hidden=32,ablation='full',eta=1.):
+    def __init__(self,hidden=32,ablation='full',eta=1.,feature_residual=False):
         super().__init__()
         if ablation not in ABLATIONS or eta<=0: raise ValueError('Invalid model configuration')
         self.ablation,self.eta=ablation,eta
@@ -37,6 +38,9 @@ class MuGELAML(nn.Module):
         self.order=nn.Linear(2*hidden,1)
         self.gate=nn.Linear(2*hidden+2,1)
         self.correction=nn.Linear(1,1)
+        self.feature_residual = nn.Linear(len(FEATURE_NAMES), 1, bias=False) if feature_residual else None
+        if self.feature_residual is not None:
+            nn.init.zeros_(self.feature_residual.weight)
 
     def categories(self,c):
         return torch.cat([e(c[...,i]) for i,e in enumerate(self.cat)],-1)
@@ -46,7 +50,13 @@ class MuGELAML(nn.Module):
         """Consume one causal snapshot plus an optional verified semantic score."""
         h, edge, attr, z, weights = encode(self, s, attribute_mask, drop_view)
         context, attention, group_logits, active = enhance(self, s, h, edge, attr, z, drop_groups)
-        final, initial, delta = fuse(self, z, context, semantic)
+        feature_delta = None
+        if self.feature_residual is not None and not attribute_mask:
+            if 'engineered_x' not in s:
+                raise ValueError('Feature residual requires data.feature_dir and engineered_x')
+            engineered = s['engineered_x'].to(device=z.device, dtype=z.dtype)
+            feature_delta = self.feature_residual(engineered).squeeze()
+        final, initial, delta = fuse(self, z, context, semantic, feature_delta)
         return dict(logit=final,initial=initial,delta=delta,attention=attention,group_logits=group_logits,
                     group_indices=active,embedding=z,reconstruction=self.recover(z),view_weights=weights)
 

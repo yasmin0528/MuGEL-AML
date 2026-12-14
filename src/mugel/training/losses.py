@@ -1,4 +1,6 @@
 """Binary losses consume logits, including for focal modulation."""
+import math
+
 import torch
 from torch import nn
 from torch.nn import functional as F
@@ -7,7 +9,8 @@ from torch.nn import functional as F
 class TransactionLoss(nn.Module):
     def __init__(self, pos_weight=1., kind='bce', gamma=2.):
         super().__init__()
-        if kind not in ('bce', 'focal') or pos_weight <= 0 or gamma < 0:
+        if (kind not in ('bce', 'focal') or not math.isfinite(pos_weight) or pos_weight <= 0
+                or not math.isfinite(gamma) or gamma < 0):
             raise ValueError('Invalid loss configuration')
         self.register_buffer('pos_weight', torch.tensor(float(pos_weight)))
         self.kind, self.gamma = kind, gamma

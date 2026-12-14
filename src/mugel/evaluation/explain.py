@@ -29,9 +29,16 @@ def explain(ds,model,target,semantic=None,check=lambda:None,semantic_client=None
     ranked=[]
     for i in np.argsort(-base['attention'].cpu().numpy()): ranked.extend(s['group_ids'][i].tolist())
     for i in list(dict.fromkeys(ranked))[:3]:
-        check(); reduced=ds.sample(target,removed=[i]); out=model(reduced)
+        check()
+        reduced=ds.sample(target,removed=[i])
+        fixed_features = getattr(model, 'feature_residual', None) is not None
+        if fixed_features:
+            # Measure the graph intervention while holding the precomputed covariates fixed.
+            reduced = dict(reduced, engineered_x=s['engineered_x'])
+        out=model(reduced)
         add('transaction',int(ds.a['transaction_id'][i]),out['initial'].sigmoid(),changed=reduced,
-            recomputed_evidence=evidence(ds,reduced),semantic_cache_invalidated=True)
+            recomputed_evidence=evidence(ds,reduced),semantic_cache_invalidated=True,
+            **({'historical_features_held_fixed': True} if fixed_features else {}))
     return dict(target_transaction_id=int(ds.a['transaction_id'][target]),graph_probability=initial,
                 final_probability=float(final['logit'].sigmoid()),semantic_delta=float(final['logit'].sigmoid())-initial,
                 evidence=evidence(ds,s,base['attention'].cpu().numpy()),interventions=contributions,

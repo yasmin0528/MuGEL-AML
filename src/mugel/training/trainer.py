@@ -40,6 +40,8 @@ def run(config,transport=None):
     torch.use_deterministic_algorithms(True)
     rng=np.random.default_rng(seed)
     ds=Dataset(c['data_dir'],c.get('data',{}))
+    if c.get('model', {}).get('feature_residual') and ds.features is None:
+        raise ValueError('Feature residual requires data.feature_dir')
     if ablation=='no_rules':
         ds.options['rules']=False; ds.rules=False
     device=torch.device(c.get('device','cpu'))
@@ -77,9 +79,12 @@ def run(config,transport=None):
     if fraction < 1:
         allowed_labels = np.zeros(len(ds.a['y']), dtype=bool)
         allowed_labels[train_ids] = True
-    pos_weight = 1. if sampler else float((labels==0).sum()/(labels==1).sum())
+    pos_weight = c.get('pos_weight')
+    if pos_weight is None:
+        pos_weight = 1. if sampler else float((labels==0).sum()/(labels==1).sum())
     c['pos_weight'] = pos_weight
-    criterion=TransactionLoss(pos_weight,c.get('loss','bce')).to(device)
+    c['focal_gamma'] = c.get('focal_gamma', 2.)
+    criterion=TransactionLoss(pos_weight,c.get('loss','bce'),c['focal_gamma']).to(device)
     np.savez(run_dir/'sample_ids.npz',**splits,labeled_train=train_ids)
     package = Path(__file__).resolve().parents[1]
     source_hash=hashlib.sha256(b''.join(p.read_bytes() for p in sorted(package.rglob('*.py')))).hexdigest()
@@ -118,7 +123,8 @@ def run(config,transport=None):
     if c.get('resume_checkpoint'):
         resume = load_checkpoint(c['resume_checkpoint'],device)
         stable = ('seed','data','model','sampling','limit','label_fraction','train_negative_ratio',
-                  'lr','weight_decay','batch_size','loss','ssl_weight','group_weight','scheduler','early_stopping_patience')
+                  'lr','weight_decay','batch_size','loss','pos_weight','focal_gamma',
+                  'ssl_weight','group_weight','scheduler','early_stopping_patience')
         if (resume['fingerprint'] != ds.fingerprint or resume['source_hash'] != source_hash
                 or any(resume['config'].get(key)!=c.get(key) for key in stable)):
             raise ValueError('Resume requires identical graph training inputs, code and hyperparameters')
@@ -158,11 +164,18 @@ def run(config,transport=None):
             if (step+1)%batch_size==0 or step+1==len(order):
                 torch.nn.utils.clip_grad_norm_(model.parameters(),5,error_if_nonfinite=True); optimizer.step(); optimizer.zero_grad()
             update(step+1)
-        val=predict(splits['val'],'graph_validation',epoch=epoch+1); score=metrics(ds.a['y'][splits['val']],val,.5)['auprc']
+        val=predict(splits['val'],'graph_validation',epoch=epoch+1)
+        val_y = ds.a['y'][splits['val']]
+        average = c.get('f1_average','binary')
+        val_threshold = choose_threshold(val_y, val, average)
+        validation = metrics(val_y, val, val_threshold, f1_average=average)
+        score = validation['auprc']
         if score>best:
             best=score; best_epoch=epoch; best_validation=val; torch.save(model.state_dict(),run_dir/'stage1.pt')
             progress.event('graph_checkpoint',epoch=epoch+1,validation_ap=f'{score:.6f}')
-        log(dict(stage=1,epoch=epoch+1,loss=total/len(order),validation_ap=score))
+        log(dict(stage=1,epoch=epoch+1,loss=total/len(order),validation_ap=score,
+                 validation_f1=validation['f1'], validation_threshold=val_threshold,
+                 validation_precision=validation['precision'], validation_recall=validation['recall']))
         if scheduler:
             scheduler.step()
         if c.get('save_resume') or c.get('resume_checkpoint'):

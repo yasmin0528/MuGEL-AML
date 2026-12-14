@@ -2,9 +2,11 @@
 import torch
 
 
-def fuse(self, z, context, semantic):
+def fuse(self, z, context, semantic, feature_delta=None):
     device = z.device
     joint=torch.cat([z,context]); initial=self.head(joint).squeeze()
+    if feature_delta is not None:
+        initial = initial + feature_delta
     final=initial; delta=initial*0
     if semantic is not None and self.ablation not in ('no_semantic','mlp','gat','sage'):
         score=torch.as_tensor(float(semantic),device=device)
