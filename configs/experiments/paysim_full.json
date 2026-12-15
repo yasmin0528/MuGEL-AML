@@ -1,7 +1,7 @@
 {
   "extends": ["graph.json", "../datasets/PaySim.json"],
   "run_dir": "outputs/experiments/PaySim/graph_sampled/seed42",
-  "device": "cpu", "seed": 42, "epochs": 10,
+  "device": "cpu", "seed": 42, "epochs": 10, "loss": "focal",
   "early_stopping_patience": 3, "save_resume": true,
   "timeout": 864000, "limit": 0, "group_weight": 0.0,
   "data": {"feature_dir": "outputs/data_validation/PaySim/features"},

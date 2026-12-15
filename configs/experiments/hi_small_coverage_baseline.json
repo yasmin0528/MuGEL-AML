@@ -1,0 +1,8 @@
+{
+  "extends": ["li_small_coverage_baseline.json", "../datasets/amlsim_hi_small.json"],
+  "run_dir": "outputs/experiments/amlsim_hi_small/coverage_baseline/seed42",
+  "loss": "focal",
+  "pos_weight": 2.0,
+  "focal_gamma": 2.0,
+  "data": {"feature_dir": "outputs/data_validation/amlsim_hi_small/features"}
+}

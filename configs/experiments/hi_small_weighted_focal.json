@@ -1,0 +1,7 @@
+{
+  "extends": "hi_small_full.json",
+  "data": {"feature_dir": "${MUGEL_HI_SMALL_FEATURES}"},
+  "loss": "focal",
+  "focal_gamma": 2.0,
+  "pos_weight": 2.0
+}

@@ -1,0 +1,16 @@
+{
+  "extends": ["graph.json", "../datasets/amlsim_li_small.json"],
+  "run_dir": "outputs/experiments/amlsim_li_small/coverage_baseline/seed42",
+  "epochs": 1,
+  "timeout": 864000,
+  "loss": "bce",
+  "pos_weight": 1.0,
+  "f1_average": "macro",
+  "save_resume": true,
+  "data": {
+    "budget": 32, "depth": 2, "candidates": 8, "max_accounts": 32,
+    "cache_size": 256, "feature_dir": "outputs/data_validation/amlsim_li_small/features"
+  },
+  "model": {"hidden": 16},
+  "sampling": {"positive_fraction": 0.05, "epoch_size": null}
+}

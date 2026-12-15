@@ -1,0 +1,5 @@
+{
+  "extends": "li_small_coverage_baseline.json",
+  "run_dir": "outputs/experiments/amlsim_li_small/coverage_wide/seed42",
+  "sampling": {"positive_fraction": 0.025}
+}

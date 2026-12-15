@@ -1,0 +1,6 @@
+{
+  "extends": "paysim_full.json",
+  "run_dir": "outputs/experiments/PaySim/feature_residual/seed42",
+  "model": {"feature_residual": true},
+  "f1_average": "macro"
+}

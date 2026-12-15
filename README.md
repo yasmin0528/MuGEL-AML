@@ -73,3 +73,13 @@ python -m unittest discover -s legacy -p 'test_*.py' -v
 ```
 
 运行历史测试需从仓库根目录启动。汇总实验前创建 `outputs/reports`。
+
+Xplore
+| 指标 | 结果 |
+|---|---:|
+| 洗钱类 F1 | 0.8986 |
+| Precision | 100.00% |
+| Recall | 81.59% |
+| Macro-F1 | 0.9493 |
+| AP | 0.8612 |
+| ROC-AUC | 0.9645 |
