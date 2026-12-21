@@ -1,0 +1,8 @@
+{
+  "extends": "hi_small_coverage_wide.json",
+  "device": "cuda",
+  "validation_only": true,
+  "semantic": {"enabled": false},
+  "sampling": {"epoch_size": 228480},
+  "run_dir": "outputs/experiments/amlworld_rank/hi_baseline"
+}

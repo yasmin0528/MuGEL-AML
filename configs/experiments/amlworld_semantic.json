@@ -1,0 +1,14 @@
+{
+  "run_dir": "${MUGEL_SEMANTIC_RUN}",
+  "semantic": {
+    "backend": "soleapi",
+    "base_url": "https://soleapi.com/v1",
+    "model": "deepseek-v4-flash",
+    "api_key_file": "configs/tongji.local.json",
+    "cache_dir": "outputs/experiments/amlworld_semantic/cache-v4",
+    "max_tokens": 1800,
+    "reasoning_effort": "none",
+    "temperature": 0.1,
+    "timeout": 60
+  }
+}

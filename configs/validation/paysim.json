@@ -2,5 +2,10 @@
   "extends": "../experiments/paysim_full.json",
   "build_features": true, "audit_raw": true, "validation_samples": 12,
   "feature_windows": {"long_window": 24, "short_window": 4},
+  "reference_split_sha256": {
+    "split": "14ef1687e32c2d10e9d12d3cfa585b3b7b960f25ae662bebe4a21acc33835412",
+    "transaction_id": "64f2845d9fc0d5a2891a8df88c3b9e5f15a847ceafe4fc36b1273d93f2cea6ef",
+    "y": "1dda797eb5f5c9a742f40d5200c25f222371ee6b5ee0901195485a5c22dbfe6a"
+  },
   "data": {"feature_dir": null}
 }

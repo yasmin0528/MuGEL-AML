@@ -15,7 +15,7 @@ python -m mugel.cli train --config configs/experiments/vllm.json
 python -m mugel.cli train --config configs/ablations/no_groups.json
 ```
 
-准备阶段要求原始目录下存在 `AMLSIM/`、`XPloreML/` 或 `archive/` 对应的原数据。已有预处理产物时跳过 `prepare`，设置配置的 `data_dir` 指向该产物。`data.feature_dir` 可指定现有 21 维特征侧车。需要构建侧车时，在验证配置设置 `build_features: true`。需要启用训练目标采样时附加 `sampling: {"positive_fraction": 0.05, "seed": 42}` 并保持 `limit: 0`，确保验证和测试保留原始时序分布。每次训练或验证使用新的输出目录。
+准备阶段要求原始目录下存在 `AMLSIM/`、`XPloreML/` 或 `archive/` 对应的原数据。已有预处理产物时跳过 `prepare`，设置配置的 `data_dir` 指向该产物。`data.feature_dir` 可指定对应的特征侧车。需要构建侧车时，在验证配置设置 `build_features: true`。PaySim 正式实验的预处理、采样和训练均使用无余额特征，启动方式见 [PaySim 训练说明](docs/paysim-training.md)。需要启用训练目标采样时附加 `sampling: {"positive_fraction": 0.05, "seed": 42}` 并保持 `limit: 0`，确保验证和测试保留原始时序分布。每次训练或验证使用新的输出目录。
 
 vLLM 的 `semantic.base_url` 设为实际 `/v1` 地址，`semantic.model` 使用服务返回的模型 ID。需要认证时用 `api_key_env` 指定承载密钥的环境变量名。模型服务端和 Python 训练环境可以独立部署。
 

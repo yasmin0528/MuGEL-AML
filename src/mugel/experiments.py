@@ -38,7 +38,7 @@ def aggregate(root,out):
         config_path=path.parent/'config.json'
         if not config_path.exists(): continue
         m=json.loads(path.read_text()); c=json.loads(config_path.read_text())
-        if m.get('development_only',True) or 'provenance' not in c:
+        if m.get('development_only',True) or 'provenance' not in c or 'test' not in m:
             excluded.append(str(path)); continue
         identity={k:v for k,v in c.items() if k not in ('seed','run_dir','provenance','graph_threshold')}
         identity['source_sha256']=c['provenance']['source_sha256']; identity['data_fingerprint']=c['provenance']['data_fingerprint']

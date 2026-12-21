@@ -19,6 +19,8 @@ class AuditTests(unittest.TestCase):
             (root/'raw/archive').mkdir(parents=True)
             pd.DataFrame(dict(step=np.arange(20), nameOrig=['001']*20, nameDest=['002']*20,
                               amount=np.arange(20), type=['TRANSFER']*20,
+                              oldbalanceOrg=np.arange(20, dtype=float),
+                              oldbalanceDest=np.arange(20, dtype=float)*2,
                               isFraud=[0, 1]*10)).to_csv(root/'raw/archive/PaySim.csv', index=False)
             folder = prepare('PaySim', root/'raw', root/'prepared', chunksize=3)
             first = audit_dataset('PaySim', root/'raw', folder, root/'audit', chunksize=7)
@@ -38,6 +40,7 @@ class AuditTests(unittest.TestCase):
             (root/'raw/archive').mkdir(parents=True)
             pd.DataFrame(dict(step=np.repeat(np.arange(10), 2), nameOrig=['a']*20, nameDest=['b']*20,
                               amount=np.ones(20), type=['TRANSFER']*20,
+                              oldbalanceOrg=np.zeros(20), oldbalanceDest=np.ones(20),
                               isFraud=[0]*20)).to_csv(root/'raw/archive/PaySim.csv', index=False)
             folder = prepare('PaySim', root/'raw', root/'prepared', chunksize=3)
             result = audit_dataset('PaySim', root/'raw', folder, root/'audit', chunksize=7)

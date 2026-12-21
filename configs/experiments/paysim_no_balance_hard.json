@@ -1,0 +1,11 @@
+{
+  "extends": "paysim_feature_residual.json",
+  "run_dir": "outputs/experiments/PaySim/no_balance/linear_hard/seed42",
+  "sampling_oof": "outputs/experiments/PaySim/no_balance/oof_seed42.npz",
+  "sampling": {
+    "paysim_type_sampling": true,
+    "feature_columns": ["sender_count", "sender_short_count", "sender_amount_deviation",
+      "receiver_count", "receiver_short_count", "receiver_amount_deviation", "pair_count",
+      "sender_count_72", "receiver_count_72", "type_amount_percentile", "type_amount_iqr_deviation"]
+  }
+}

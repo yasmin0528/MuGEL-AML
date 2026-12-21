@@ -1,6 +1,6 @@
 {
   "extends": "paysim_full.json",
-  "run_dir": "outputs/experiments/PaySim/feature_residual/seed42",
-  "model": {"feature_residual": true},
+  "run_dir": "outputs/experiments/PaySim/no_balance/linear_static/seed42",
+  "model": {"feature_residual": "linear"},
   "f1_average": "macro"
 }

@@ -16,7 +16,7 @@ ABLATIONS=('full','mlp','gat','sage','no_temporal','no_frequency','no_groups','u
 
 
 class MuGELAML(nn.Module):
-    def __init__(self,hidden=32,ablation='full',eta=1.,feature_residual=False):
+    def __init__(self,hidden=32,ablation='full',eta=1.,feature_residual=False,feature_dim=None):
         super().__init__()
         if ablation not in ABLATIONS or eta<=0: raise ValueError('Invalid model configuration')
         self.ablation,self.eta=ablation,eta
@@ -38,9 +38,20 @@ class MuGELAML(nn.Module):
         self.order=nn.Linear(2*hidden,1)
         self.gate=nn.Linear(2*hidden+2,1)
         self.correction=nn.Linear(1,1)
-        self.feature_residual = nn.Linear(len(FEATURE_NAMES), 1, bias=False) if feature_residual else None
-        if self.feature_residual is not None:
+        feature_dim = len(FEATURE_NAMES) if feature_dim is None else feature_dim
+        self.feature_dim = feature_dim
+        self.feature_residual_mlp = feature_residual == 'mlp'
+        if self.feature_residual_mlp:
+            self.feature_residual = nn.Sequential(nn.Linear(feature_dim+5, 32), nn.ReLU(), nn.Linear(32, 1))
+            nn.init.zeros_(self.feature_residual[-1].weight)
+            nn.init.zeros_(self.feature_residual[-1].bias)
+        elif feature_residual in (True, 'linear'):
+            self.feature_residual = nn.Linear(feature_dim, 1, bias=False)
             nn.init.zeros_(self.feature_residual.weight)
+        elif feature_residual is False:
+            self.feature_residual = None
+        else:
+            raise ValueError('Expected feature_residual false, true, linear or mlp')
 
     def categories(self,c):
         return torch.cat([e(c[...,i]) for i,e in enumerate(self.cat)],-1)
@@ -54,7 +65,11 @@ class MuGELAML(nn.Module):
         if self.feature_residual is not None and not attribute_mask:
             if 'engineered_x' not in s:
                 raise ValueError('Feature residual requires data.feature_dir and engineered_x')
-            engineered = s['engineered_x'].to(device=z.device, dtype=z.dtype)
+            engineered = s['engineered_x'][:self.feature_dim].to(device=z.device, dtype=z.dtype)
+            if self.feature_residual_mlp:
+                amount = s['target_x'][:1].to(device=z.device, dtype=z.dtype)
+                kind = self.cat[0](s['categories'][0].to(device=z.device))
+                engineered = torch.cat((engineered, amount, kind))
             feature_delta = self.feature_residual(engineered).squeeze()
         final, initial, delta = fuse(self, z, context, semantic, feature_delta)
         return dict(logit=final,initial=initial,delta=delta,attention=attention,group_logits=group_logits,

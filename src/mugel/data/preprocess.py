@@ -12,6 +12,8 @@ from .labels import read_patterns, transaction_key
 ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_OUTPUT = Path('data/processed')
 DATASETS = ('amlsim_hi_small', 'amlsim_li_small', 'XploreML', 'PaySim', 'CryptopiaHacker')
+PAYSIM_COLUMNS = ('step', 'type', 'amount', 'nameOrig', 'nameDest', 'isFraud')
+PAYSIM_BALANCE_COLUMNS = ('oldbalanceOrg', 'oldbalanceDest')
 
 
 def integer_column(values, name, minimum=None):
@@ -75,7 +77,7 @@ def prepare(dataset, data_root=ROOT / 'data', output_root=DEFAULT_OUTPUT,
             ratios=(.7, .15, .15), flow_window=None, temporal_window=None,
             frequency_window=None, top_k=16, min_frequency=3,
             dfs_depth=3, max_candidates=6, dfs_neighbors=16, max_group_size=64,
-            chunksize=200000, _maps=None, _readers=None):
+            chunksize=200000, balance_features=None, _maps=None, _readers=None):
     if dataset == 'CryptopiaHacker':
         raise NotImplementedError('CryptopiaHacker: cube axis-to-address mapping is unconfirmed; no graph or labels fabricated.')
     if dataset not in DATASETS:
@@ -85,6 +87,12 @@ def prepare(dataset, data_root=ROOT / 'data', output_root=DEFAULT_OUTPUT,
     root = Path(data_root)
     if not isinstance(chunksize, int) or chunksize < 1:
         raise ValueError('chunksize must be a positive integer')
+    if balance_features is None:
+        balance_features = False
+    if not isinstance(balance_features, bool):
+        raise ValueError('balance_features must be a boolean')
+    if dataset != 'PaySim' and balance_features:
+        raise ValueError('balance_features is only supported for PaySim')
     out = Path(output_root) / dataset
     out.mkdir(parents=True, exist_ok=True)
     aml = dataset.startswith('amlsim_')
@@ -104,7 +112,7 @@ def prepare(dataset, data_root=ROOT / 'data', output_root=DEFAULT_OUTPUT,
         lookup, group_names = read_patterns(root / 'AMLSIM' / f'{prefix}_Patterns.txt')
     else:
         path = root / ('XPloreML/AMLdataset.csv' if dataset == 'XploreML' else 'archive/PaySim.csv')
-    accounts, alerts, hits = {}, {}, {}
+    accounts, alerts, hits, transaction_types = {}, {}, {}, {}
     currencies = {'unknown': 0}
     parts = []
     scratch = out / '_chunks'
@@ -123,9 +131,10 @@ def prepare(dataset, data_root=ROOT / 'data', output_root=DEFAULT_OUTPUT,
                  'Payment Currency', 'Payment Format', 'Is Laundering'] if aml else
                 ['TX_ID', 'SENDER_ACCOUNT_ID', 'RECEIVER_ACCOUNT_ID', 'TX_TYPE',
                  'TX_AMOUNT', 'TIMESTAMP', 'ALERT_ID', 'IS_FRAUD'] if dataset == 'XploreML' else
-                ['step', 'type', 'amount', 'nameOrig', 'nameDest', 'isFraud'])
+                list(PAYSIM_COLUMNS) + (list(PAYSIM_BALANCE_COLUMNS) if balance_features else []))
     source_stat = path.stat()
-    reader = pd.read_csv(path, dtype=str, chunksize=chunksize, encoding='utf-8-sig')
+    usecols = (lambda name: name in required) if dataset == 'PaySim' else None
+    reader = pd.read_csv(path, dtype=str, chunksize=chunksize, encoding='utf-8-sig', usecols=usecols)
     _readers.append(reader)
     for raw in reader:
         missing = set(required) - set(raw.columns)
@@ -185,6 +194,17 @@ def prepare(dataset, data_root=ROOT / 'data', output_root=DEFAULT_OUTPUT,
             kind = raw.type
             y = binary_column(raw.isFraud, 'isFraud')
             txid = row_ids
+            if balance_features:
+                balance = np.column_stack([
+                    pd.to_numeric(raw.oldbalanceOrg, errors='raise'),
+                    pd.to_numeric(raw.oldbalanceDest, errors='raise'),
+                ]).astype(np.float64)
+                if not np.isfinite(balance).all() or (balance < 0).any():
+                    raise ValueError('PaySim pre-transaction balances must be finite and nonnegative')
+                oldbalance_orig, oldbalance_dest = balance.T
+            for value in pd.unique(kind):
+                transaction_types.setdefault(value, len(transaction_types))
+            transaction_type = kind.map(transaction_types).to_numpy(dtype=np.int32)
         if src.isna().any() or dst.isna().any() or kind.isna().any() or not np.isin(y, [0, 1]).all():
             raise ValueError('Invalid account, type, or label')
         amount = np.column_stack([pd.to_numeric(paid, errors='raise'), pd.to_numeric(received, errors='raise')]).astype(np.float64)
@@ -198,6 +218,10 @@ def prepare(dataset, data_root=ROOT / 'data', output_root=DEFAULT_OUTPUT,
         chunk = dict(src=s, dst=d, timestamp=ts, transaction_id=txid,
                           amount=amount, x=x, categories=cats, y=y,
                           currency_paid=pc_ids, currency_received=rc_ids)
+        if dataset == 'PaySim':
+            chunk['transaction_type'] = transaction_type
+        if balance_features:
+            chunk.update(oldbalance_orig=oldbalance_orig, oldbalance_dest=oldbalance_dest)
         folder = scratch / str(len(parts))
         folder.mkdir()
         for key, values in chunk.items():
@@ -260,16 +284,20 @@ def prepare(dataset, data_root=ROOT / 'data', output_root=DEFAULT_OUTPUT,
         json.dump(list(accounts), f, ensure_ascii=False)
     if alerts:
         group_names = list(alerts)
+    clean_paysim = dataset == 'PaySim' and not balance_features
     meta = dict(dataset=dataset, time_unit='step' if step else 'second', config=cfg,
-                preprocessing_version=2,
+                preprocessing_version=4 if clean_paysim else 3,
+                feature_schema_version=3 if clean_paysim else 2,
                 source=dict(path=str(path.resolve()), size_bytes=source_stat.st_size,
                             mtime_ns=source_stat.st_mtime_ns),
                 feature_columns=['log1p_amount_paid', 'log1p_amount_received',
                                  'self_transfer', 'currency_equal_including_unknown'],
+                pretransaction_balance_columns=list(PAYSIM_BALANCE_COLUMNS) if balance_features else [],
+                transaction_types=list(transaction_types),
                 normalization='none; training loader fits training-only statistics',
                 excluded_features=['IS_FRAUD', 'ALERT_ID', 'isFraud', 'isFlaggedFraud',
-                                   'Is Laundering', 'oldbalanceOrg', 'newbalanceOrig',
-                                   'oldbalanceDest', 'newbalanceDest'],
+                                   'Is Laundering', 'newbalanceOrig', 'newbalanceDest'] +
+                                  (list(PAYSIM_BALANCE_COLUMNS) if clean_paysim else []),
                 num_transactions=offset, num_accounts=len(accounts),
                 positives=int((data['y'] == 1).sum()), num_reference_groups=len(group_names),
                 reference_transactions=int(len(np.unique(membership[0]))),
@@ -281,6 +309,8 @@ def prepare(dataset, data_root=ROOT / 'data', output_root=DEFAULT_OUTPUT,
                               'timestamp_max': int(times[split == i].max()),
                               'positive_ratio': float(data['y'][split == i].mean())}
                         for i, name in enumerate(['train', 'val', 'test'])})
+    if clean_paysim:
+        meta['feature_profile'] = 'paysim_no_balance'
     from .index import build_history, STRUCTURAL
     meta.update(build_history({k: data[k] for k in STRUCTURAL}, out, cfg))
     with open(out / 'meta.json', 'w', encoding='utf-8') as f:

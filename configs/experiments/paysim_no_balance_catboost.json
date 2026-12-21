@@ -1,0 +1,6 @@
+{
+  "extends": "paysim_full.json",
+  "run_dir": "outputs/experiments/PaySim/no_balance/catboost/seed42",
+  "tabular_threads": 4,
+  "sampling": null
+}

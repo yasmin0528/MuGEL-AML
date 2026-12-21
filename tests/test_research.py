@@ -117,6 +117,30 @@ class ResearchTests(unittest.TestCase):
             self.assertEqual(result['validation']['count'], int((splits == 1).sum()))
             self.assertEqual(result['test']['count'], int((splits == 2).sum()))
 
+    def test_validation_only_residual_freezes_without_scoring_test(self):
+        from mugel.data.features import build_features
+        from mugel.evaluation.checkpoint import evaluate_checkpoint
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data = root/'data'
+            data.mkdir()
+            create_fixture(data)
+            meta_path = data/'meta.json'
+            meta = json.loads(meta_path.read_text(encoding='utf-8'))
+            meta['dataset'] = 'synthetic_sampling_test'
+            meta_path.write_text(json.dumps(meta), encoding='utf-8')
+            build_features(data, root/'features')
+            cfg = dict(data_dir=str(data), run_dir=str(root/'run'), epochs=1, validation_only=True,
+                       f1_average='macro', data=dict(feature_dir=str(root/'features')),
+                       model=dict(hidden=8, feature_residual='mlp'))
+            result = run(cfg)
+            self.assertNotIn('test', result)
+            self.assertNotIn('graph_test', (root/'run/progress.log').read_text(encoding='utf-8'))
+            self.assertTrue((root/'run/validation_predictions.npz').exists())
+            frozen = evaluate_checkpoint(root/'run/best.pt', cfg, 'test', root/'test')
+            self.assertEqual(frozen['count'], 12)
+            self.assertEqual(frozen['threshold'], result['validation']['threshold'])
+
     def test_raw_injection_future_control(self):
         from mugel.evaluation.robustness import inject
         ds=Dataset(self.folder); source=ds.sample(50)

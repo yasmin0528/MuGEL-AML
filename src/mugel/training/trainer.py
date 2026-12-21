@@ -30,6 +30,9 @@ def run(config,transport=None):
     semantic = c.get('semantic',{})
     ablation = c.get('model',{}).get('ablation','full')
     enabled = semantic.get('enabled',False) and ablation not in ('no_semantic','mlp','gat','sage')
+    validation_only = c.get('validation_only', False)
+    if validation_only and enabled:
+        raise ValueError('Validation-only training requires semantic processing disabled')
     if enabled and semantic.get('backend') in ('tongji', 'soleapi') and transport is None:
         load_api_key(semantic)  # Catch missing credentials before an expensive graph run.
     progress.event('data_load',state='start')
@@ -42,6 +45,12 @@ def run(config,transport=None):
     ds=Dataset(c['data_dir'],c.get('data',{}))
     if c.get('model', {}).get('feature_residual') and ds.features is None:
         raise ValueError('Feature residual requires data.feature_dir')
+    if c.get('model', {}).get('feature_residual'):
+        dim = len(ds.model_feature_names)
+        if c['model'].get('feature_dim', dim) != dim:
+            raise ValueError('Configured feature_dim differs from the validated model features')
+        c['model']['feature_dim'] = dim
+        c['model_feature_names'] = list(ds.model_feature_names)
     if ablation=='no_rules':
         ds.options['rules']=False; ds.rules=False
     device=torch.device(c.get('device','cpu'))
@@ -63,7 +72,21 @@ def run(config,transport=None):
         if limit or ratio is not None or ds.features is None:
             raise ValueError('Sampling requires data.feature_dir, limit=0 and no train_negative_ratio')
         sc = SamplingConfig(**{'seed': seed, **c['sampling']})
-        sampler = TargetSampler(train_ids, dict(ds.a, reference_membership=ds.membership), ds.features, ds.meta, sc)
+        arrays = dict(ds.a, reference_membership=ds.membership)
+        oof_scores = None
+        if sc.paysim_type_sampling:
+            path = c.get('sampling_oof')
+            if not path:
+                raise ValueError('Type sampling requires sampling_oof')
+            arrays['transaction_type'] = np.load(ds.folder/'transaction_type.npy', mmap_mode='r')
+            with np.load(path, allow_pickle=False) as oof:
+                if (str(oof['data_identity']) != ds.features.metadata['data_identity']
+                        or str(oof['feature_profile']) != ds.features.metadata['feature_profile']
+                        or not np.array_equal(oof['ids'], train_ids)):
+                    raise ValueError('Out-of-fold scores do not match the training pool')
+                oof_scores = oof['scores']
+            c['sampling_oof_sha256'] = hashlib.sha256(Path(path).read_bytes()).hexdigest()
+        sampler = TargetSampler(train_ids, arrays, ds.features, ds.meta, sc, oof_scores=oof_scores)
         c['sampling'] = vars(sc)
         c['sampling_feature_manifest'] = ds.features.metadata
     if ratio is not None:
@@ -119,12 +142,13 @@ def run(config,transport=None):
         return np.asarray(result)
     optimizer=torch.optim.AdamW(model.parameters(),lr=c.get('lr',1e-3),weight_decay=c.get('weight_decay',1e-4))
     scheduler = torch.optim.lr_scheduler.StepLR(optimizer,**c['scheduler']) if c.get('scheduler') else None
-    best=-np.inf; best_epoch=0; start_epoch=0; best_validation=None
+    best=-np.inf; best_f1=-np.inf; best_epoch=0; start_epoch=0; best_validation=None
     if c.get('resume_checkpoint'):
         resume = load_checkpoint(c['resume_checkpoint'],device)
         stable = ('seed','data','model','sampling','limit','label_fraction','train_negative_ratio',
                   'lr','weight_decay','batch_size','loss','pos_weight','focal_gamma',
-                  'ssl_weight','group_weight','scheduler','early_stopping_patience')
+                  'ssl_weight','group_weight','scheduler','early_stopping_patience',
+                  'validation_only','sampling_oof_sha256')
         if (resume['fingerprint'] != ds.fingerprint or resume['source_hash'] != source_hash
                 or any(resume['config'].get(key)!=c.get(key) for key in stable)):
             raise ValueError('Resume requires identical graph training inputs, code and hyperparameters')
@@ -137,6 +161,7 @@ def run(config,transport=None):
             torch.cuda.set_rng_state_all([value.cpu() for value in resume['cuda_rng']])
         best,best_epoch,start_epoch = resume['best'],resume['best_epoch'],resume['next_epoch']
         history = resume['history']
+        best_f1 = resume.get('best_f1', -np.inf)
         write(run_dir/'history.json',history)
         torch.save(resume['best_state'],run_dir/'stage1.pt')
         progress.event('resume',next_epoch=start_epoch+1,best_epoch=best_epoch+1)
@@ -170,8 +195,9 @@ def run(config,transport=None):
         val_threshold = choose_threshold(val_y, val, average)
         validation = metrics(val_y, val, val_threshold, f1_average=average)
         score = validation['auprc']
-        if score>best:
-            best=score; best_epoch=epoch; best_validation=val; torch.save(model.state_dict(),run_dir/'stage1.pt')
+        if (score, validation['f1']) > (best, best_f1):
+            best=score; best_f1=validation['f1']; best_epoch=epoch; best_validation=val
+            torch.save(model.state_dict(),run_dir/'stage1.pt')
             progress.event('graph_checkpoint',epoch=epoch+1,validation_ap=f'{score:.6f}')
         log(dict(stage=1,epoch=epoch+1,loss=total/len(order),validation_ap=score,
                  validation_f1=validation['f1'], validation_threshold=val_threshold,
@@ -182,7 +208,7 @@ def run(config,transport=None):
             save_atomic(dict(state=model.state_dict(),optimizer=optimizer.state_dict(),
                 scheduler=scheduler.state_dict() if scheduler else None,rng=rng.bit_generator.state,
                 torch_rng=torch.random.get_rng_state(),cuda_rng=torch.cuda.get_rng_state_all() if device.type=='cuda' else None,
-                best=best,best_epoch=best_epoch,next_epoch=epoch+1,history=history,config=c,
+                best=best,best_f1=best_f1,best_epoch=best_epoch,next_epoch=epoch+1,history=history,config=c,
                 fingerprint=ds.fingerprint,source_hash=source_hash,best_state=load_checkpoint(run_dir/'stage1.pt',device)),run_dir/'last_graph.pt')
         if c.get('early_stopping_patience') and epoch-best_epoch >= c['early_stopping_patience']:
             break
@@ -191,6 +217,24 @@ def run(config,transport=None):
     initial_val=best_validation if best_validation is not None else predict(splits['val'],'graph_validation_reload')
     threshold=choose_threshold(ds.a['y'][splits['val']],initial_val,f1_average)
     c['graph_threshold']=threshold
+    if validation_only:
+        from ..evaluation.paysim import report, save_evaluation
+        val_ids = splits['val']
+        labels = ds.a['y'][val_ids]
+        result = metrics(labels, initial_val, threshold, f1_average=f1_average)
+        if c.get('data', {}).get('feature_profile') == 'paysim_no_balance':
+            codes = np.load(ds.folder/'transaction_type.npy', mmap_mode='r')[val_ids]
+            result = report(labels, initial_val, threshold, codes, ds.meta['transaction_types'])
+        save_atomic(dict(state=model.state_dict(), model_config=c.get('model', {}), threshold=threshold,
+                         semantic_gate_selected=False, config=c), run_dir/'best.pt')
+        save_evaluation(run_dir, 'validation', val_ids, ds.a['transaction_id'][val_ids],
+                        labels, initial_val, result)
+        result = dict(validation=result, best_epoch=best_epoch+1,
+                      development_only=c['provenance']['development_only'],
+                      elapsed_seconds=time.monotonic()-started)
+        write(run_dir/'metrics.json', result)
+        progress.event('run', state='complete', metrics='metrics.json')
+        return result
     client=None; scores={}; semantic_records={}; width=0.; gate_status='disabled'
     if enabled:
         client=Client(semantic,semantic.get('cache_dir',str(run_dir/'semantic_cache')),transport)

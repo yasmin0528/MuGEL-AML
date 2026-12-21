@@ -6,7 +6,7 @@ import numpy as np
 import torch
 from .account_snapshot import AccountDataset
 from .account_graph import account_groups, account_views
-from .features import FeatureStore
+from .features import BASE_FEATURE_COUNT, FeatureStore
 
 
 class Dataset(AccountDataset):
@@ -35,11 +35,21 @@ class Dataset(AccountDataset):
         self.mean = total/count
         self.std = np.sqrt(np.maximum(squared/count-self.mean**2,1e-12))
         self.membership = np.load(Path(folder)/'reference_membership.npy',mmap_mode='r')
-        self.features = FeatureStore(folder, c['feature_dir']) if c.get('feature_dir') else None
+        if c.get('feature_profile') and not c.get('feature_dir'):
+            raise ValueError('The configured feature profile requires data.feature_dir')
+        self.features = FeatureStore(folder, c['feature_dir'], c.get('feature_profile')) if c.get('feature_dir') else None
+        self.model_feature_names = () if self.features is None else self.features.names
+        if str(self.meta.get('dataset', '')).startswith('amlsim_'):
+            if self.features is not None and self.features.metadata.get('fit_split') != 'train':
+                raise ValueError('AMLworld feature normalization must be fitted on the training split')
+            self.model_feature_names = self.model_feature_names[:BASE_FEATURE_COUNT]
         self.cache = {}
         self.cache_size = c.get('cache_size',512)
         manifest = json.dumps(dict(meta=self.meta,options=c,mean=self.mean.tolist(),std=self.std.tolist()),sort_keys=True)
-        files = [(p.name,p.stat().st_size,p.stat().st_mtime_ns) for p in sorted(Path(folder).glob('*.npy'))]
+        paths = sorted(Path(folder).glob('*.npy'))
+        if self.features is not None and c.get('feature_profile'):
+            paths.extend(Path(c['feature_dir']) / name for name in ('features.json', 'features.npy'))
+        files = [(p.name,p.stat().st_size,p.stat().st_mtime_ns) for p in paths]
         self.fingerprint = hashlib.sha256((manifest+repr(files)).encode()).hexdigest()
 
     def sample(self,target,removed=()):

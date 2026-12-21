@@ -49,7 +49,7 @@ def resolve(config):
 def validate(config, command):
     required = {'prepare': ('dataset', 'raw_root', 'processed_root'),
                 'validate': ('dataset', 'data_dir', 'validation_dir'),
-                'train': ('data_dir', 'run_dir'), 'evaluate': ()}[command]
+                'train': ('data_dir', 'run_dir'), 'evaluate': (), 'semantic': ('run_dir',)}[command]
     if missing := [key for key in required if not config.get(key)]:
         raise ValueError(f'{command} missing configuration fields: {", ".join(missing)}')
     if command == 'train':

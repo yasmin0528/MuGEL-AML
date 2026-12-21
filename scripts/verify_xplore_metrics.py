@@ -70,9 +70,37 @@ def verify(run, dataset='XploreML'):
     return report
 
 
+def verify_frozen(run, validation_run=None):
+    """Independently check the frozen AMLworld validation cutoff and test scores."""
+    report = json.loads((run/'metrics.json').read_text(encoding='utf-8'))
+    validation_run = validation_run or Path(report['validation_run'])
+    selected = json.loads((validation_run/'metrics.json').read_text(encoding='utf-8'))
+    with np.load(validation_run/'validation_predictions.npz') as val, np.load(run/'test_predictions.npz') as test:
+        if np.intersect1d(val['row_id'],test['row_id']).size:
+            raise ValueError('Validation and test targets overlap')
+        result = {}
+        for test_name, val_name, key in [('test','validation','score'),('base_test','base_validation','base_score')]:
+            threshold = validation_cutoff(val['y'],val[key])
+            if threshold != selected[val_name]['threshold'] or threshold != report[test_name]['threshold']:
+                raise ValueError('Test threshold differs from frozen validation cutoff')
+            actual = recompute(test['y'].astype(np.int64),test[key],threshold)
+            declared = report[test_name]
+            assert int(test['y'].sum())==declared['positives'] and len(test['y'])==declared['count']
+            assert actual['confusion_matrix']==declared['confusion_matrix']
+            for name in ('f1','auprc','roc_auc','f1_positive'):
+                np.testing.assert_allclose(actual[name],declared[name],rtol=1e-12,atol=1e-14)
+            result[test_name] = actual
+    result['verified'] = True
+    (run/'metrics_verification.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
+    return result
+
+
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('run_dir',type=Path)
     p.add_argument('--dataset',default='XploreML')
+    p.add_argument('--frozen-semantic',action='store_true')
+    p.add_argument('--validation-run',type=Path)
     args = p.parse_args()
-    print(json.dumps(verify(args.run_dir,args.dataset),indent=2))
+    print(json.dumps(verify_frozen(args.run_dir,args.validation_run) if args.frozen_semantic
+                     else verify(args.run_dir,args.dataset),indent=2))

@@ -12,7 +12,7 @@ from ..training.checkpoint import load_checkpoint
 
 
 @torch.no_grad()
-def evaluate_checkpoint(path, config=None, split='test'):
+def evaluate_checkpoint(path, config=None, split='test', output=None):
     path = Path(path)
     c = dict(config or {})
     device = c.get('device', 'cpu')
@@ -21,6 +21,11 @@ def evaluate_checkpoint(path, config=None, split='test'):
         raise ValueError('Expected an account-graph best.pt; use python -m legacy.transaction_graph.evaluate for archived transaction checkpoints')
     original = checkpoint['config']
     ds = Dataset(c.get('data_dir',original['data_dir']), {**original.get('data',{}),**c.get('data',{})})
+    if 'model_feature_names' in original and list(ds.model_feature_names) != original['model_feature_names']:
+        raise ValueError('Model feature columns differ from the frozen checkpoint')
+    formal = original.get('data', {}).get('feature_profile') == 'paysim_no_balance'
+    if formal and original['provenance']['data_fingerprint'] != ds.fingerprint:
+        raise ValueError('Prepared data or sidecar differs from the frozen formal model')
     if checkpoint.get('model_config', {}).get('ablation') == 'no_rules':
         ds.rules = False
     split_code = ('train','val','test').index(split)
@@ -48,11 +53,21 @@ def evaluate_checkpoint(path, config=None, split='test'):
     torch.set_num_threads(c.get('threads', original.get('threads',1)))
     model = MuGELAML(**checkpoint.get('model_config', {})).to(device).eval()
     model.load_state_dict(checkpoint['state'])
+    if output:
+        output = Path(output)
+        output.mkdir(parents=True, exist_ok=False)
     prob = np.asarray([float(model(ds.sample(int(i)),scores.get(int(i)))['logit'].sigmoid()) for i in ids])
     threshold = checkpoint['threshold']
     y = ds.a['y'][ids]
     result = transaction_metrics(y,prob,threshold,f1_average=original.get('f1_average','binary'))
+    if formal:
+        from .paysim import report
+        codes = np.load(ds.folder/'transaction_type.npy', mmap_mode='r')[ids]
+        result = report(y, prob, threshold, codes, ds.meta['transaction_types'])
     if c.get('group_diagnostic_count',0):
         from .groups import candidate_diagnostics
         result['group_diagnostics'] = candidate_diagnostics(ds, ids[:c['group_diagnostic_count']])
+    if output:
+        from .paysim import save_evaluation
+        save_evaluation(output, split, ids, ds.a['transaction_id'][ids], y, prob, result)
     return result

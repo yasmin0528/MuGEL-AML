@@ -18,6 +18,13 @@ def main(argv=None):
         if command == 'evaluate':
             sub.add_argument('--checkpoint', type=Path, required=True)
             sub.add_argument('--split', choices=('val','test'), default='test')
+            sub.add_argument('--output', type=Path)
+    semantic = cmds.add_parser('semantic')
+    semantic.add_argument('--config', type=Path, required=True)
+    semantic.add_argument('--checkpoint', type=Path, required=True)
+    semantic.add_argument('--phase', choices=('pilot', 'fit', 'test'), required=True)
+    semantic.add_argument('--pilot-metrics', type=Path)
+    semantic.add_argument('--pilot-ids', type=Path)
     args = parser.parse_args(argv)
     config = validate(resolve(load_config(args.config)), args.command)
     os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG', ':4096:8')
@@ -32,9 +39,18 @@ def main(argv=None):
         if args.resume:
             config['resume_checkpoint'] = str(args.resume)
         Trainer(config).fit()
+    elif args.command == 'semantic':
+        from .training.semantic_stage import frozen_stage
+        if args.pilot_metrics:
+            config['pilot_metrics'] = str(args.pilot_metrics)
+        if args.pilot_ids:
+            config['pilot_ids'] = str(args.pilot_ids)
+        if args.phase == 'fit' and not config.get('pilot_metrics'):
+            parser.error('semantic fit requires --pilot-metrics')
+        print(json.dumps(frozen_stage(args.checkpoint, config, args.phase), ensure_ascii=False))
     else:
         from .evaluation.checkpoint import evaluate_checkpoint
-        print(json.dumps(evaluate_checkpoint(args.checkpoint, config, args.split), ensure_ascii=False))
+        print(json.dumps(evaluate_checkpoint(args.checkpoint, config, args.split, args.output), ensure_ascii=False))
 
 
 if __name__ == '__main__':

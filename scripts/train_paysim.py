@@ -9,7 +9,7 @@ def run():
     args = parser.parse_args()
     configs = {'prepare': 'configs/datasets/PaySim.json',
                'validate': 'configs/validation/paysim.json',
-               'train': 'configs/experiments/paysim_full.json'}
+               'train': 'configs/experiments/paysim_feature_residual.json'}
     for stage, config in configs.items():
         if args.stage in ('all', stage):
             main([stage, '--config', config])

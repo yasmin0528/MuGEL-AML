@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 
 from .labels import read_patterns, transaction_key
-from .preprocess import binary_column, integer_column, encode
+from .preprocess import PAYSIM_COLUMNS, PAYSIM_BALANCE_COLUMNS, binary_column, integer_column, encode
 from .features import fit_train_normalization
 
 
@@ -32,6 +32,12 @@ def audit_dataset(dataset, raw_root, folder, output, chunksize=100000):
 
 def _audit(dataset, raw_root, folder, output, chunksize, meta, a, started):
     path = raw_root / SOURCES[dataset]
+    clean = meta.get('feature_profile') == 'paysim_no_balance'
+    uses_balance = dataset == 'PaySim' and bool(meta.get('pretransaction_balance_columns'))
+    allowed = set(PAYSIM_COLUMNS) if clean else None
+    if clean and (uses_balance or any('balance' in k.casefold() or k.casefold() == 'isflaggedfraud' for k in a)):
+        raise ValueError('Unexpected balance or fraud flag in formal PaySim artifacts')
+    read_options = dict(dtype=str, chunksize=chunksize, encoding='utf-8-sig', usecols=allowed)
     n = len(a['y'])
     account_names = np.array(json.loads((folder / 'accounts.json').read_text(encoding='utf-8')), dtype=object)
     order = np.argsort(a['transaction_id'], kind='stable')
@@ -55,7 +61,7 @@ def _audit(dataset, raw_root, folder, output, chunksize, meta, a, started):
     alert_mapping = {int(v): i for i, v in enumerate(meta['group_names'])} if dataset == 'XploreML' else {}
     offset, amount_min, amount_max, alert_negative = 0, float('inf'), 0., 0
     balance_columns = []
-    with pd.read_csv(path, dtype=str, chunksize=chunksize, encoding='utf-8-sig') as reader:
+    with pd.read_csv(path, **read_options) as reader:
         for raw in reader:
             size = len(raw)
             for key in raw.columns:
@@ -79,6 +85,11 @@ def _audit(dataset, raw_root, folder, output, chunksize, meta, a, started):
                 label = binary_column(raw.IS_FRAUD, 'IS_FRAUD')
                 native = integer_column(raw.TX_ID, 'TX_ID', 0)
             else:
+                required = set(PAYSIM_COLUMNS) | (set(PAYSIM_BALANCE_COLUMNS) if uses_balance else set())
+                if missing_columns := required - set(raw):
+                    raise ValueError(f'PaySim raw input lacks columns: {sorted(missing_columns)}')
+                for column in required:
+                    raw[column] = raw[column].str.strip()
                 src, dst = raw.nameOrig, raw.nameDest
                 timestamp = integer_column(raw.step, 'step', 0)
                 amount = np.repeat(raw.amount.to_numpy(dtype=np.float64)[:, None], 2, axis=1)
@@ -86,6 +97,11 @@ def _audit(dataset, raw_root, folder, output, chunksize, meta, a, started):
                 label = binary_column(raw.isFraud, 'isFraud')
                 native = np.arange(offset, offset+size)
                 balance_columns = [k for k in raw if 'balance' in k]
+                if uses_balance:
+                    balances = np.column_stack([pd.to_numeric(raw[k], errors='raise')
+                                                for k in PAYSIM_BALANCE_COLUMNS]).astype(np.float64)
+                    if not np.isfinite(balances).all() or (balances < 0).any():
+                        raise ValueError('PaySim pre-transaction balances must be finite and nonnegative')
             pos = np.searchsorted(sorted_ids, native)
             if np.any(pos >= n) or not np.array_equal(sorted_ids[pos], native):
                 raise ValueError('Raw transaction IDs missing from processed data')
@@ -104,6 +120,16 @@ def _audit(dataset, raw_root, folder, output, chunksize, meta, a, started):
             expected_x = np.column_stack([np.log1p(amount), src.to_numpy() == dst.to_numpy(), cat[1].to_numpy() == cat[2].to_numpy()]).astype(np.float32)
             mismatches['core_features'] += int(np.count_nonzero(~np.isclose(a['x'][rows], expected_x, rtol=1e-6, atol=1e-7)))
             mismatches['categorical_features'] += int(np.count_nonzero(a['categories'][rows] != np.column_stack([encode(c) for c in cat])))
+            if uses_balance:
+                mismatches['oldbalance_orig'] += int(np.count_nonzero(a['oldbalance_orig'][rows] != balances[:, 0]))
+                mismatches['oldbalance_dest'] += int(np.count_nonzero(a['oldbalance_dest'][rows] != balances[:, 1]))
+            if clean or (dataset == 'PaySim' and 'transaction_type' in a):
+                type_map = {name: code for code, name in enumerate(meta.get('transaction_types', []))}
+                expected_types = raw.type.map(type_map)
+                if expected_types.isna().any():
+                    raise ValueError('PaySim raw type is absent from prepared type vocabulary')
+                mismatches['transaction_type'] += int(np.count_nonzero(
+                    a['transaction_type'][rows] != expected_types.to_numpy(dtype=np.int32)))
             for j, values in enumerate(cat):
                 categories[j].update(values.dropna().unique().tolist())
             for j, key in enumerate(('currency_paid', 'currency_received')):
@@ -134,7 +160,7 @@ def _audit(dataset, raw_root, folder, output, chunksize, meta, a, started):
     mapping_order_differences = mismatches.pop('account_discovery_order', 0)
     mismatches['duplicate_account_names'] = len(account_names)-len(set(account_names))
     mismatches['unused_account_ids'] = int((~seen_accounts).sum())
-    if meta.get('preprocessing_version') == 2:
+    if meta.get('preprocessing_version', 0) >= 2:
         mismatches['v2_account_discovery_order'] = mapping_order_differences
     mismatches['raw_count_difference'] = abs(offset-n)
     expected = sorted(group_expected)
@@ -149,7 +175,7 @@ def _audit(dataset, raw_root, folder, output, chunksize, meta, a, started):
     exact_duplicates = 0
     if len(repeated):
         candidates = []
-        with pd.read_csv(path, dtype=str, chunksize=chunksize, encoding='utf-8-sig') as reader:
+        with pd.read_csv(path, **read_options) as reader:
             for raw in reader:
                 columns = [k for k in raw if not k.startswith('Unnamed:') and k != 'TX_ID']
                 h = pd.util.hash_pandas_object(raw[columns], index=False).to_numpy()
@@ -207,7 +233,13 @@ def _audit(dataset, raw_root, folder, output, chunksize, meta, a, started):
             ordered &= bool(np.all((accounts[1:] > accounts[:-1]) | ((accounts[1:] == accounts[:-1]) & (t[1:] >= t[:-1]))))
         index_checks[role] = dict(complete_permutation=complete, account_time_sorted=ordered)
     invalid_labels = int(np.count_nonzero(~np.isin(a['y'], [0, 1])))
-    passed = (not any(mismatches.values()) and not any(missing.values()) and monotonic and not tied_cross
+    invalid_balances = 0
+    if uses_balance:
+        invalid_balances = int(np.count_nonzero(~np.isfinite(a['oldbalance_orig'])
+                                                 | ~np.isfinite(a['oldbalance_dest'])
+                                                 | (a['oldbalance_orig'] < 0) | (a['oldbalance_dest'] < 0)))
+    passed = (not any(mismatches.values()) and not any(missing.values()) and not invalid_balances
+              and monotonic and not tied_cross
               and chronological_split and not invalid_labels and not alert_negative
               and all(all(v.values()) for v in index_checks.values()))
     result = dict(dataset=dataset, status='passed' if passed else 'failed', source=str(path),
@@ -224,7 +256,9 @@ def _audit(dataset, raw_root, folder, output, chunksize, meta, a, started):
                   monotonic_time=monotonic, same_timestamp_cross_split=tied_cross,
                   chronological_split=chronological_split, groups=group_report, history_indexes=index_checks,
                   normalization=fit_train_normalization(folder), balance_columns_available=balance_columns,
-                  balance_columns_used=False, processed_bytes=sum(p.stat().st_size for p in folder.iterdir() if p.is_file()),
+                  balance_columns_used=uses_balance, invalid_pretransaction_balances=invalid_balances,
+                  feature_profile=meta.get('feature_profile'),
+                  processed_bytes=sum(p.stat().st_size for p in folder.iterdir() if p.is_file()),
                   elapsed_seconds=time.perf_counter()-started)
     (output / f'{dataset}_audit.json').write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
     return result

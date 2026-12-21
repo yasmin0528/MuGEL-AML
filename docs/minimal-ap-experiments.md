@@ -8,11 +8,11 @@ sidecar. Use a fresh `run_dir` for every run.
 | --- | --- |
 | `li_small_coverage_baseline.json`, `li_small_coverage_wide.json` | One epoch of BCE at 5% and 2.5% positives. The automatic epoch size preserves the positive draw count and increases the negative draw count. |
 | `hi_small_coverage_baseline.json`, `hi_small_coverage_wide.json` | Repeat the coverage comparison if LI-Small validation AP improves. Both runs use Focal with gamma 2 and positive weight 2. |
-| `paysim_full.json`, `paysim_feature_residual.json` | Compare the graph model with and without the zero-initialized linear residual from the 21 causal features. Keep the same sampling, loss and training schedule. |
+| `paysim_full.json`, `paysim_feature_residual.json` | Train formal no-balance graph controls with and without a linear residual. These configurations save validation metrics for frozen model selection. See [PaySim training](paysim-training.md) for the full study. |
 
-Use `python -m mugel.cli train --config <config>`. Reuse the saved PaySim baseline
-only if the training settings, code and data fingerprints match. Both sides of
-each comparison use full validation and test splits. For a saved baseline that
+Use `python -m mugel.cli train --config <config>`. For older paired runs with
+full validation and test predictions, the comparison requires matching code
+and data fingerprints. For a saved baseline that
 used a binary F1 threshold, recompute the macro-F1 threshold from its validation
 scores when comparing results.
 

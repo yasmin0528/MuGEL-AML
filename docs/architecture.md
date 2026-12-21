@@ -17,7 +17,7 @@ mugel.cli ── 配置加载、继承、环境解析
 
 `data.dataset.Dataset.sample(chronological_row)` 返回一个目标的账户快照。`x[N,4]` 为账户行为历史统计，`edge_index[2,E]` 为有向账户边，`edge_attr[E,5]` 和 `edge_categories[E,3]` 为历史交易属性。`temporal[2,It]` 和 `frequency[2,If]` 分别关联账户和对应超边。`endpoints[2]` 索引目标两端账户，`target_x[8]` 和 `categories[3]` 是目标特征。`groups` 是候选边行号列表，`group_features[G,13]` 是结构特征。`account_ids` 和 `evidence_ids` 可追溯到原账户和历史交易行。
 
-可选 `engineered_x[21]` 由已有特征侧车读取，采样器用其中的行为特征。原模型输入宽度保持兼容，正式预测头仍使用原始输入。扰动重建的样本不复用完整图上的工程特征。`data.collate` 将账户、时间超边、频率超边、历史边和候选分别偏移，供 PyG 组批和下游使用。Trainer 保留逐目标前向与梯度累积，避免改变数值顺序和原有协议。候选辅助标签通过 `group_targets` 单独计算，严格只给训练段符合条件的 Pattern 共同归属或全正常候选监督。
+可选 `engineered_x[35]` 由特征侧车读取，采样器用其中的行为特征；PaySim 的特征残差配置还将 35 维向量接入预测 logit。基础模型输入宽度保持兼容。扰动重建的样本不复用完整图上的工程特征。`data.collate` 将账户、时间超边、频率超边、历史边和候选分别偏移，供 PyG 组批和下游使用。Trainer 保留逐目标前向与梯度累积，避免改变数值顺序和原有协议。候选辅助标签通过 `group_targets` 单独计算，严格只给训练段符合条件的 Pattern 共同归属或全正常候选监督。
 
 | 模块 | 入口与输入 | 输出 |
 |---|---|---|
