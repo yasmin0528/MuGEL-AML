@@ -94,21 +94,26 @@ def frozen_stage(checkpoint_path, config, phase, transport=None):
     model.load_state_dict(ckpt['state'])
     if model.ablation == 'no_rules':
         ds.rules = False
-    semantic = config['semantic'] if phase != 'test' else ckpt['semantic_config']
-    protocol = {k:semantic.get(k) for k in
+    selected_gate = ckpt.get('semantic_gate_selected', False)
+    semantic = config['semantic'] if phase != 'test' else ckpt.get('semantic_config')
+    protocol = {k:(semantic or {}).get(k) for k in
                 ('backend','model','base_url','max_tokens','temperature','reasoning_effort')}
     protocol['evidence_schema'] = COMPACT_VERSION
     if phase == 'fit':
         pilot = json.loads(Path(config['pilot_metrics']).read_text(encoding='utf-8'))
         if not pilot['passed'] or pilot['dataset'] != ds.meta['dataset'] or pilot['protocol'] != protocol:
             raise ValueError('Semantic fitting requires a passing pilot for this dataset and provider configuration')
-    if phase != 'test' or ckpt['semantic_gate_selected']:
+    if phase != 'test' or selected_gate:
+        if semantic is None:
+            raise ValueError('A selected gate requires its frozen semantic configuration')
         if not transport:
             load_api_key(semantic)
     out.mkdir(parents=True, exist_ok=False)
     progress = Progress(out/'progress.log', 1000, 60)
-    client = Client({**semantic, 'budget': 30 if phase == 'pilot' else 1024 if phase == 'fit' else 512},
-                    semantic.get('cache_dir', out/'semantic_cache'), transport)
+    client = None
+    if phase != 'test' or selected_gate:
+        client = Client({**semantic, 'budget': 30 if phase == 'pilot' else 1024 if phase == 'fit' else 512},
+                        semantic.get('cache_dir', out/'semantic_cache'), transport)
     y = ds.a['y']
     records = {}
 
@@ -226,18 +231,18 @@ def frozen_stage(checkpoint_path, config, phase, transport=None):
         test = np.flatnonzero(ds.a['split']==2)
         base = predict(test,'graph_test')
         scores, report = ({}, {})
-        if ckpt['semantic_gate_selected']:
+        if selected_gate:
             scores, report = collect('test',test,base,base_threshold,512)
         final, _ = fuse(test,base,scores)
         result = dict(base_test=evaluate(y[test],base,base_threshold),
                       test=evaluate(y[test],final,ckpt['threshold']), coverage=report,
-                      semantic_gate_selected=ckpt['semantic_gate_selected'],
+                      semantic_gate_selected=selected_gate,
                       validation_run=str(path.parent.resolve()))
         result['goal_met'] = result['test']['auprc'] > .80 and result['test']['f1'] > .90
         save_atomic(ckpt,out/'best.pt')
         np.savez(out/'test_predictions.npz', row_id=test, transaction_id=ds.a['transaction_id'][test],
                  y=y[test], score=final, base_score=base)
     write(out/'semantic_records.json',records)
-    write(out/'metrics.json',dict(result,usage=client.stats()))
+    write(out/'metrics.json',dict(result,usage=client.stats() if client else {}))
     progress.event('run',state='complete',metrics='metrics.json')
     return result

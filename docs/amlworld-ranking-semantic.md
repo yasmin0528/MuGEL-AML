@@ -1,5 +1,39 @@
 # AMLworld 排序与语义对照
 
+## 一条命令启动正式实验
+
+在仓库根目录安装项目依赖后运行。先完成 `mugel.cli prepare`，启动器默认从 `data/processed` 读取已准备的数据。完整运行包含特征验证、GNN 训练与验证、语义试点、门控拟合与验证选模，以及冻结测试和指标复核。
+
+```bash
+# 完整实验。自动用完整验证集选模型和阈值，然后测试一次。
+python3 -m mugel.cli experiment full --dataset li --device cuda \
+  --run-dir outputs/experiments/li_full_01
+
+# 单独训练及验证。experiment.json 中的 checkpoint 是冻结后的最终模型。
+python3 -m mugel.cli experiment train --dataset li --device cuda \
+  --run-dir outputs/experiments/li_train_01
+
+# 从训练运行中取冻结模型，然后单独测试。保留 checkpoint 旁的验证结果。
+SOURCE_RUN=outputs/experiments/li_train_01
+CKPT=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1],encoding="utf-8"))["checkpoint"])' "$SOURCE_RUN/experiment.json")
+python3 -m mugel.cli experiment test --device cuda --checkpoint "$CKPT" \
+  --run-dir outputs/experiments/li_test_01
+```
+
+用 `--dataset hi` 切换数据集，用 `--device cpu` 在没有 CUDA 的环境运行。用 `--data-dir` 指定自定义预处理目录，用 `--feature-dir` 复用经验证的特征。默认种子是 42，最多训练 3 轮。每个运行使用新的输出目录，并保存展开的训练配置、冻结模型、验证阈值、各阶段进度和最终指标。
+
+默认在密钥可用时运行语义阶段，使用 `--semantic off` 可做纯 GNN 对照。试点只检查训练样本的评分可用性。通过试点后，门控使用训练分数拟合，并用完整验证集判断是否采用融合。缺少密钥或试点不通过时，启动器记录原因并保存 GNN。单独测试依据冻结 checkpoint 决定是否使用语义融合，无需重新训练。进度在运行目录的 `progress.log`，最终结果在 `test/metrics.json` 和 `test/metrics_verification.json`。
+
+Linux 后台运行可用以下命令。
+
+```bash
+mkdir -p outputs/logs
+RUN="outputs/experiments/li_full_$(date +%Y%m%d_%H%M%S)"
+nohup python3 -u -m mugel.cli experiment full --dataset li --device cuda \
+  --run-dir "$RUN" > outputs/logs/li_full.log 2>&1 &
+tail -f outputs/logs/li_full.log
+```
+
 ## 云端 GPU 对照
 
 在仓库根目录运行。先准备 HI-Small 和 LI-Small 的全量处理产物，并用当前版本的验证入口构建特征。旧 21 列特征目录可保留作历史复现，当前加载器要求新版 schema。已有兼容特征时跳过构建命令。若默认验证目录已存在，请在数据配置副本中指定新的 `validation_dir`，并把下方 `--feature-dir` 指向该目录的 `features`。

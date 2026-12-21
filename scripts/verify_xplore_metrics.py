@@ -80,8 +80,10 @@ def verify_frozen(run, validation_run=None):
             raise ValueError('Validation and test targets overlap')
         result = {}
         for test_name, val_name, key in [('test','validation','score'),('base_test','base_validation','base_score')]:
-            threshold = validation_cutoff(val['y'],val[key])
-            if threshold != selected[val_name]['threshold'] or threshold != report[test_name]['threshold']:
+            val_key = key if key in val.files else 'score'
+            val_result = selected.get(val_name, selected['validation'])
+            threshold = validation_cutoff(val['y'],val[val_key])
+            if threshold != val_result['threshold'] or threshold != report[test_name]['threshold']:
                 raise ValueError('Test threshold differs from frozen validation cutoff')
             actual = recompute(test['y'].astype(np.int64),test[key],threshold)
             declared = report[test_name]

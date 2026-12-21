@@ -25,9 +25,31 @@ def main(argv=None):
     semantic.add_argument('--phase', choices=('pilot', 'fit', 'test'), required=True)
     semantic.add_argument('--pilot-metrics', type=Path)
     semantic.add_argument('--pilot-ids', type=Path)
+    experiment = cmds.add_parser('experiment', help='Run a complete or staged AMLworld experiment')
+    experiment.add_argument('mode', nargs='?', choices=('full', 'train', 'test'), default='full')
+    experiment.add_argument('--dataset', choices=('hi', 'li'))
+    experiment.add_argument('--device', choices=('cpu', 'cuda'), default='cuda')
+    experiment.add_argument('--run-dir', type=Path, required=True)
+    experiment.add_argument('--data-dir', type=Path)
+    experiment.add_argument('--feature-dir', type=Path)
+    experiment.add_argument('--epochs', type=int, default=3)
+    experiment.add_argument('--seed', type=int, default=42)
+    experiment.add_argument('--semantic', choices=('auto', 'off'), default='auto')
+    experiment.add_argument('--checkpoint', type=Path)
     args = parser.parse_args(argv)
-    config = validate(resolve(load_config(args.config)), args.command)
     os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG', ':4096:8')
+    if args.command == 'experiment':
+        from .training.amlworld_experiment import run_experiment
+        if args.mode == 'test':
+            if not args.checkpoint or args.dataset or args.data_dir or args.feature_dir:
+                parser.error('experiment test requires --checkpoint and uses the checkpoint data and features')
+            if args.semantic == 'off':
+                parser.error('experiment test uses the checkpoint semantic policy; select a GNN checkpoint for a GNN-only test')
+        elif not args.dataset or args.checkpoint or args.epochs < 1:
+            parser.error('experiment full/train requires --dataset and --epochs >= 1')
+        print(json.dumps(run_experiment(args), ensure_ascii=False), flush=True)
+        return
+    config = validate(resolve(load_config(args.config)), args.command)
     if args.command == 'prepare':
         from .data.preprocess import prepare
         print(prepare(config['dataset'],config['raw_root'],config['processed_root'],**config.get('preprocess',{})))

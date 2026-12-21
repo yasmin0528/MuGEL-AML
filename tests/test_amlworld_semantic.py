@@ -2,6 +2,8 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 from test_research import create_fixture
@@ -13,6 +15,7 @@ from mugel.llm.prompts import COMPACT_VERSION
 from mugel.models.model import MuGELAML
 from mugel.models.semantic import verify
 from mugel.training.checkpoint import load_checkpoint
+from mugel.training.amlworld_experiment import run_experiment
 from mugel.training.semantic_stage import coverage, enough, frozen_stage, select_targets
 from mugel.training.trainer import Trainer
 from scripts.verify_xplore_metrics import verify_frozen
@@ -120,3 +123,17 @@ class CompactSemanticTests(unittest.TestCase):
             self.assertEqual(result['test'],result['base_test'])
             self.assertEqual(result['test'],evaluate_checkpoint(path))
             self.assertTrue(verify_frozen(root/'test')['verified'])
+            direct = run_experiment(SimpleNamespace(device='cpu',mode='test',
+                                                     run_dir=root/'standalone',checkpoint=path))
+            self.assertEqual(direct['test'],result['test'])
+            self.assertTrue((root/'standalone/test/metrics_verification.json').is_file())
+            for mode in ('train','full'):
+                args = SimpleNamespace(device='cpu',mode=mode,checkpoint=None,dataset='hi',
+                                       data_dir=data,feature_dir=root/'features',epochs=1,seed=42,
+                                       semantic='off',run_dir=root/f'launcher_{mode}')
+                with patch('mugel.training.amlworld_experiment.load_config',
+                           side_effect=[{},common]):
+                    launch = run_experiment(args)
+                self.assertEqual(launch['status'],'complete')
+                self.assertEqual('test' in launch,mode=='full')
+                self.assertEqual((args.run_dir/'test').exists(),mode=='full')
